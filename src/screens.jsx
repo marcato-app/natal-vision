@@ -140,42 +140,62 @@ function Presenca() {
 
 /* ================= Pratos ================= */
 function Pratos() {
-  const { E, meId, act, toast } = useApp()
-  const [f, setF] = useState({ name: '', cat: CATS[1], diet: [] })
-  const needs = [...new Set(E.people.filter(p => p.rsvp !== 'nao').flatMap(p => p.diet || []))]
-  const food = E.dishes.filter(d => d.cat !== 'Bebida')
-  const fits = (d, r) => (d.diet || []).includes(r) || (r === 'Vegetariano' && (d.diet || []).includes('Vegano'))
-  const missing = needs.filter(r => !food.some(d => fits(d, r)))
+  const { E, meId, act, isOwner, toast, openModal } = useApp()
+  const [f, setF] = useState({ name: '', cat: CATS[1] })
+  const menu = E.menu || []
+  const votes = m => m.votes || []
+  const voters = new Set(menu.flatMap(votes)).size
+  const mine = menu.filter(m => votes(m).includes(meId)).length
+  const top = [...menu].filter(m => votes(m).length).sort((a, b) => votes(b).length - votes(a).length).slice(0, 5)
+  const max = Math.max(1, ...menu.map(m => votes(m).length))
+  const diets = {}
+  E.people.filter(p => p.rsvp !== 'nao').forEach(p => (p.diet || []).forEach(d => (diets[d] ||= []).push(p.name)))
+  const toggle = id => act(d => {
+    const m = (d.menu || []).find(x => x.id === id); if (!m) return
+    m.votes = m.votes || []
+    const i = m.votes.indexOf(meId); if (i >= 0) m.votes.splice(i, 1); else m.votes.push(meId)
+  })
   const add = () => {
     const n = f.name.trim(); if (!n) return
-    if (E.dishes.some(d => d.name.toLowerCase() === n.toLowerCase())) return toast('Já tem esse prato', 'Escolha outro para não repetir')
-    act(d => d.dishes.push({ id: rid(), cat: f.cat, name: n, who: meId, diet: f.diet }))
-    setF({ ...f, name: '', diet: [] }); toast('Anotado!', `Você leva ${n}`)
+    if (menu.some(m => m.name.toLowerCase() === n.toLowerCase())) return toast('Já tem essa opção', 'Procure na lista e vote nela')
+    act(d => { (d.menu ||= []).push({ id: rid(), cat: f.cat, name: n, votes: [meId], by: meId }) })
+    setF({ ...f, name: '' }); toast('Opção adicionada', `${n} já tem o seu voto`)
   }
   return (
-    <Screen title="Pratos da ceia">
-      {missing.length > 0 && <div className="card warn"><b>Falta opção para: {missing.join(', ')}</b><div className="mute">Tem gente com essa restrição confirmada.</div></div>}
+    <Screen title="Cardápio">
+      <div className="card vote-head">
+        <div className="grow"><b>Vote no que você quer na ceia</b>
+          <span className="block sm mute">{mine ? `Você votou em ${mine} ${mine === 1 ? 'opção' : 'opções'}` : 'Toque em "Quero" nas opções que você quer'} · {voters} {voters === 1 ? 'pessoa votou' : 'pessoas votaram'}</span></div>
+      </div>
+      {top.length > 0 && <div className="card"><h3 className="card-t">Mais votados</h3>
+        {top.map((m, i) => <div key={m.id} className="rank-row"><span className="pos">{i + 1}º</span>
+          <div className="grow"><div className="row nowrap-row"><span className="grow fw6">{m.name}</span><b className="num">{votes(m).length}</b></div>
+            <div className="prog thin"><i style={{ width: `${votes(m).length / max * 100}%` }} /></div></div></div>)}
+      </div>}
+      {Object.keys(diets).length > 0 && <div className="card warn sm"><b>Restrições na família:</b> {Object.entries(diets).map(([d, n]) => `${d} (${n.join(', ')})`).join(' · ')}</div>}
       {CATS.map(c => {
-        const items = E.dishes.filter(d => d.cat === c)
-        return <div className="card" key={c}><h3>{c}</h3>
-          {items.length ? <ul className="list">{items.map(d => (
-            <li key={d.id}><div className="grow"><b className="fw6">{d.name}</b>
-              <div className="mute">{d.who ? 'Leva: ' + nameOf(E, d.who) : 'Ninguém pegou ainda'}</div>
-              {(d.diet || []).length > 0 && <div className="tags">{d.diet.map(t => <span key={t} className="tag">{t}</span>)}</div>}</div>
-              {d.who
-                ? d.who === meId ? <button className="btn ghost sm-btn" onClick={() => act(x => { const k = x.dishes.find(y => y.id === d.id); if (k) k.who = '' })}>Soltar</button> : <Avatar id={d.who} />
-                : <button className="btn g sm-btn" onClick={() => act(x => { const k = x.dishes.find(y => y.id === d.id); if (k && !k.who) k.who = meId })}>Eu levo</button>}
-            </li>))}</ul> : <p className="mute m0">Nada ainda.</p>}
+        const items = menu.filter(m => m.cat === c).sort((a, b) => votes(b).length - votes(a).length)
+        if (!items.length) return null
+        return <div className="card" key={c}><h3 className="card-t">{c}</h3>
+          <ul className="list">{items.map(m => {
+            const on = votes(m).includes(meId)
+            return <li key={m.id}>
+              <div className="grow"><b className="fw6">{m.name}</b>
+                <div className="voters">{votes(m).length ? <>{votes(m).slice(0, 5).map(v => <Avatar key={v} id={v} size={22} />)}<span className="sm mute">{votes(m).length} {votes(m).length === 1 ? 'voto' : 'votos'}</span></> : <span className="sm mute">Sem votos ainda</span>}</div></div>
+              {isOwner && <button className="icon-btn sm" aria-label={'Remover ' + m.name} onClick={() => openModal(<Confirm text={`Tirar ${m.name} do cardápio?`} sub="Os votos dessa opção somem." ok="Tirar" onOk={() => act(d => { d.menu = (d.menu || []).filter(x => x.id !== m.id) })} />)}><Icon n="trash" /></button>}
+              <button className={'vote' + (on ? ' on' : '')} aria-pressed={on} onClick={() => toggle(m.id)}>{on ? <><Icon n="check" />Votei</> : 'Quero'}</button>
+            </li>
+          })}</ul>
         </div>
       })}
-      <div className="card"><h3>Adicionar prato</h3>
-        <label htmlFor="dn">Prato</label><input id="dn" value={f.name} onChange={e => setF({ ...f, name: e.target.value })} placeholder="Ex.: Salpicão" />
+      <div className="card"><h3 className="card-t">Sugerir outra opção</h3>
+        <label htmlFor="dn">Prato ou bebida</label><input id="dn" value={f.name} onChange={e => setF({ ...f, name: e.target.value })} placeholder="Ex.: Lasanha" />
         <label htmlFor="dc">Categoria</label><select id="dc" value={f.cat} onChange={e => setF({ ...f, cat: e.target.value })}>{CATS.map(c => <option key={c}>{c}</option>)}</select>
-        <label>Serve para</label><Chips value={f.diet} onChange={v => setF({ ...f, diet: v })} />
-        <button className="btn w mt" onClick={add}>Adicionar e levar eu</button></div>
+        <button className="btn w mt" onClick={add}><Icon n="plus" />Adicionar e votar</button></div>
     </Screen>
   )
 }
+
 
 /* ================= Programação ================= */
 function Programa() {
@@ -466,7 +486,7 @@ function Ranking() {
 /* ================= Ceia (presença, pratos, programação, vaquinha) ================= */
 function Ceia() {
   const { ceiaTab, setCeiaTab } = useApp()
-  const T = [['pratos', 'Pratos'], ['presenca', 'Presença'], ['programa', 'Horários'], ['vaquinha', 'Vaquinha']]
+  const T = [['pratos', 'Cardápio'], ['presenca', 'Presença'], ['programa', 'Horários'], ['vaquinha', 'Vaquinha']]
   const C = { pratos: Pratos, presenca: Presenca, programa: Programa, vaquinha: Vaquinha }[ceiaTab] || Pratos
   return <>
     <Header title="Ceia" />

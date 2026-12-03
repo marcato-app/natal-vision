@@ -225,3 +225,23 @@ button.pill{cursor:pointer;min-height:36px}button.pill:disabled{cursor:default;o
 .tg::after{content:"";position:absolute;top:3px;left:3px;width:26px;height:26px;border-radius:50%;background:#fff;transition:left .2s;box-shadow:0 1px 3px rgba(0,0,0,.2)}
 .tg.on{background:var(--green)}.tg.on::after{left:23px}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+
+/* ---------- Votação do cardápio ---------- */
+.vote-head{display:flex;align-items:center;gap:12px;background:linear-gradient(160deg,var(--green),var(--green2));color:#fff}
+.vote-head .mute{color:rgba(255,255,255,.8)}
+.vote{border:0;border-radius:999px;min-height:40px;padding:8px 14px;font-weight:650;font-size:14px;background:var(--soft);color:var(--ink);display:inline-flex;align-items:center;gap:4px;cursor:pointer;flex:none;transition:transform .1s}
+.vote:active{transform:scale(.95)}
+.vote svg{width:16px;height:16px}
+.vote.on{background:var(--red);color:#fff}
+.voters{display:flex;align-items:center;gap:2px;margin-top:4px;flex-wrap:wrap}
+.voters .av{border:2px solid var(--card);margin-right:-6px}
+.voters .av~.sm{margin-left:10px}
+.rank-row{display:flex;align-items:center;gap:8px;padding:8px 0}
+.icon-btn.sm{width:36px;height:36px}.icon-btn.sm svg{width:18px;height:18px}
+.card.warn.sm{font-size:13.5px;line-height:1.45}
+
+/* Contagem no hero: uma faixa única de vidro, sem blocos empilhados */
+.count.glass{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;margin-top:16px;padding:10px 0;border-radius:20px;background:rgba(255,255,255,.12)!important;border:1px solid rgba(255,255,255,.18)!important;backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}
+.count.glass>div{background:none;border:0;border-radius:0;padding:2px 4px;backdrop-filter:none;-webkit-backdrop-filter:none}
+.count.glass>div+div{border-left:1px solid rgba(255,255,255,.18)}
+.count.glass b{font-size:clamp(26px,8vw,34px)}

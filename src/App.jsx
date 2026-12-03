@@ -255,7 +255,7 @@ function Row({ icon, color, title, text, onClick, done }) {
 function Hub() {
   const { E, go, meId, me, isOwner } = useApp()
   const c = useCountdown(E.date)
-  const mine = E.dishes.filter(d => d.who === meId).map(d => d.name)
+  const myVotes = (E.menu || []).filter(m => (m.votes || []).includes(meId)).length
   const owes = E.pay.value > 0 && !E.pay.paid[meId]
   const sched = [...E.sched].sort((a, b) => schedKey(a.t).localeCompare(schedKey(b.t))).slice(0, 4)
   const yes = E.people.filter(p => p.rsvp === 'sim').reduce((s, p) => s + 1 + (+p.guests || 0), 0)
@@ -282,8 +282,8 @@ function Hub() {
       <div className="card list-card">
         <Row icon="users" color="#2f7d5b" title="Presença" onClick={() => go('presenca')}
           text={me?.rsvp === 'sim' ? `Confirmado${+me.guests ? ` com ${me.guests} acompanhante(s)` : ''}` : me?.rsvp === 'nao' ? 'Você disse que não vai' : 'Confirme se você vai'} done={me?.rsvp === 'sim'} />
-        <Row icon="dish" color="#0f3d2e" title="O que você leva" onClick={() => go('pratos')}
-          text={mine.length ? mine.join(', ') : 'Escolha um prato ou bebida'} done={mine.length > 0} />
+        <Row icon="dish" color="#0f3d2e" title="Cardápio da ceia" onClick={() => go('pratos')}
+          text={myVotes ? `Você votou em ${myVotes} ${myVotes === 1 ? 'opção' : 'opções'}` : 'Vote nos pratos que você quer'} done={myVotes > 0} />
         {E.pay.value > 0 && <Row icon="money" color="#1d6fa5" title="Vaquinha" onClick={() => go('vaquinha')}
           text={owes ? `Falta seu Pix de ${fmt(E.pay.value)}` : 'Pago, valeu!'} done={!owes} />}
         <Row icon="gift" color="#b3122e" title="Amigo secreto" onClick={() => go('amigo')}
@@ -304,7 +304,7 @@ function Hub() {
 
       <div className="stats">
         <div><b>{yes}</b><span>confirmados</span></div>
-        <div><b>{E.dishes.length}</b><span>pratos</span></div>
+        <div><b>{new Set((E.menu || []).flatMap(m => m.votes || [])).size}</b><span>já votaram</span></div>
         <div><b>{E.auc.prizes.length}</b><span>prêmios no leilão</span></div>
       </div>
 

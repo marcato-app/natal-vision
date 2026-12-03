@@ -17,6 +17,8 @@ export function homeEvent(ownerUid) {
   const ev = newEvent({ code: HOME_CODE, name: CASA.nome, date: CASA.data, place: CASA.local, owner: ownerUid, ownerName: '' })
   ev.people = CASA.pessoas.map((n, i) => person('p' + (i + 1), n))
   ev.pay.paid = {}
+  ev.pay.value = 100
+  ev.menu = defaultMenu()
   ev.claims = {}
   ev.home = true
   return ev
@@ -33,3 +35,13 @@ export const ALBUM_2025 = [
   { f: 'mesa-story', c: 'Juro que tentei, dentro das minhas limitações ❤️' }
 ]
 export const foto = (f, p) => `${import.meta.env.BASE_URL}fotos/${f}${p ? '-p' : ''}.jpg`
+
+// Cardápio tradicional para votação
+export const MENU = {
+  Entrada: ['Tábua de frios', 'Salgadinhos', 'Pão de alho', 'Bolinho de bacalhau'],
+  'Prato principal': ['Peru assado', 'Chester', 'Tender', 'Pernil assado', 'Bacalhoada', 'Lombo assado', 'Frango assado'],
+  Acompanhamento: ['Arroz à grega', 'Farofa', 'Salpicão', 'Maionese', 'Batata assada', 'Lentilha', 'Salada verde', 'Feijão tropeiro'],
+  Sobremesa: ['Pavê', 'Panetone', 'Rabanada', 'Pudim', 'Mousse de maracujá', 'Torta de limão', 'Salada de frutas'],
+  Bebida: ['Refrigerante', 'Suco', 'Cerveja', 'Vinho', 'Espumante', 'Água']
+}
+export const defaultMenu = () => Object.entries(MENU).flatMap(([cat, list]) => list.map((name, i) => ({ id: 'm' + cat.slice(0, 2).toLowerCase() + i, cat, name, votes: [] })))
