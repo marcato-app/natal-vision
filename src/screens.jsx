@@ -1,5 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react'
-import { useApp, Header, AdBar, Avatar, nameOf, DEFAULT_NOTIF } from './App'
+import React, { useContext, useEffect, useRef, useState } from 'react'
+import { useApp, Header, Avatar, nameOf, adminName, DEFAULT_NOTIF, EmbedCtx } from './App'
 import { backend, DEMO, rid } from './backend'
 import {
   fmt, CATS, DIETS, GROUPS, REWARD, REWARD_MAX, schedKey, drawSecret, bingoCard, hasBingo, bingoLetter,
@@ -7,15 +7,20 @@ import {
 } from './lib'
 import { NATIVE, ADSENSE, showRewarded, askPermission, notifyNow } from './native'
 import { Icon } from './icons'
+import { HOME, ALBUM_2025, foto } from './casa'
 
-const Screen = ({ title, children }) => <><Header title={title} /><main className="main">{children}</main><AdBar /></>
+function Screen({ title, sub, children }) {
+  const embedded = useContext(EmbedCtx)
+  if (embedded) return <>{children}</>
+  return <><Header title={title} sub={sub} /><main className="main">{children}</main></>
+}
 const pick = a => a[Math.floor(Math.random() * a.length)]
 const addPoints = (d, id, n) => { d.game.points[id] = (d.game.points[id] || 0) + n }
 
 function Confirm({ text, sub, ok, onOk }) {
   const { closeModal } = useApp()
   return <><h3>{text}</h3>{sub && <p className="mute">{sub}</p>}
-    <div className="row mt"><button className="btn o grow" onClick={closeModal}>Cancelar</button>
+    <div className="row mt"><button className="btn ghost grow" onClick={closeModal}>Cancelar</button>
       <button className="btn grow" onClick={() => { onOk(); closeModal() }}>{ok}</button></div></>
 }
 
@@ -59,7 +64,7 @@ function Amigo() {
         <p className="mute m0">Casais, irmãos ou quem trocou presente no ano passado.</p>
         <ul className="list">{s.exclusions.map(([a, b], i) => (
           <li key={i}><span className="grow">{nameOf(E, a)} ✕ {nameOf(E, b)}</span>
-            {isOwner && <button className="btn o sm-btn" onClick={() => act(d => d.secret.exclusions.splice(i, 1))}>Remover</button>}</li>
+            {isOwner && <button className="btn ghost sm-btn" onClick={() => act(d => d.secret.exclusions.splice(i, 1))}>Remover</button>}</li>
         ))}</ul>
         {isOwner && <div className="row mt">
           {[0, 1].map(k => <select key={k} aria-label={'Pessoa ' + (k + 1)} value={ex[k]} onChange={e => setEx(k ? [ex[0], e.target.value] : [e.target.value, ex[1]])}>
@@ -72,7 +77,7 @@ function Amigo() {
         <input id="lim" type="number" inputMode="numeric" value={lim} onChange={e => setLim(e.target.value)} disabled={!isOwner} />
         {isOwner
           ? <button className="btn w mt" onClick={draw}>Sortear agora</button>
-          : <p className="mute">Quem organizou faz o sorteio. Você recebe um aviso quando sair.</p>}
+          : <p className="mute">O sorteio será feito por {adminName(E)} na hora certa. Você recebe um aviso quando sair.</p>}
         <p className="mute sm">Ninguém tira a si mesmo e cada pessoa só vê o próprio resultado.</p>
       </div>
     </Screen>
@@ -92,7 +97,7 @@ function Amigo() {
           <button className="btn g" onClick={() => { act(d => { d.secret.wishes[meId] = wish.trim() }); toast('Salvo', 'Lista de desejos atualizada') }}>Salvar</button></div></div>
       <div className="card"><h3>Quem já viu o resultado</h3>
         <ul className="list">{players.map(p => <li key={p.id}><Avatar id={p.id} /><span className="grow">{p.name}</span><span className={'pill ' + (s.seen[p.id] ? 'ok' : 'no')}>{s.seen[p.id] ? 'Já viu' : 'Ainda não'}</span></li>)}</ul></div>
-      {isOwner && <button className="btn o w" onClick={() => openModal(<Confirm text="Refazer o sorteio?" sub="Todo mundo vai precisar ver o resultado de novo." ok="Refazer" onOk={() => act(d => { d.secret.drawn = false; d.secret.seen = {} })} />)}>Refazer sorteio</button>}
+      {isOwner && <button className="btn ghost w" onClick={() => openModal(<Confirm text="Refazer o sorteio?" sub="Todo mundo vai precisar ver o resultado de novo." ok="Refazer" onOk={() => act(d => { d.secret.drawn = false; d.secret.seen = {} })} />)}>Refazer sorteio</button>}
     </Screen>
   )
 }
@@ -116,9 +121,9 @@ function Presenca() {
         <h3>E você, vai?</h3>
         <div className="seg">{['sim', 'talvez', 'nao'].map(r => <button key={r} className={me.rsvp === r ? 'on' : ''} onClick={() => upd({ rsvp: r })}>{label[r]}</button>)}</div>
         <label>Acompanhantes</label>
-        <div className="row"><button className="btn o" aria-label="Menos" onClick={() => upd({ guests: Math.max(0, (+me.guests || 0) - 1) })}>−</button>
+        <div className="row"><button className="btn ghost" aria-label="Menos" onClick={() => upd({ guests: Math.max(0, (+me.guests || 0) - 1) })}>−</button>
           <b className="stepper">{me.guests || 0}</b>
-          <button className="btn o" aria-label="Mais" onClick={() => upd({ guests: (+me.guests || 0) + 1 })}>+</button></div>
+          <button className="btn ghost" aria-label="Mais" onClick={() => upd({ guests: (+me.guests || 0) + 1 })}>+</button></div>
         <label>Restrições alimentares</label>
         <Chips value={me.diet || []} onChange={v => upd({ diet: v })} />
         <label htmlFor="grp">Grupo do amigo secreto</label>
@@ -158,7 +163,7 @@ function Pratos() {
               <div className="mute">{d.who ? 'Leva: ' + nameOf(E, d.who) : 'Ninguém pegou ainda'}</div>
               {(d.diet || []).length > 0 && <div className="tags">{d.diet.map(t => <span key={t} className="tag">{t}</span>)}</div>}</div>
               {d.who
-                ? d.who === meId ? <button className="btn o sm-btn" onClick={() => act(x => { const k = x.dishes.find(y => y.id === d.id); if (k) k.who = '' })}>Soltar</button> : <Avatar id={d.who} />
+                ? d.who === meId ? <button className="btn ghost sm-btn" onClick={() => act(x => { const k = x.dishes.find(y => y.id === d.id); if (k) k.who = '' })}>Soltar</button> : <Avatar id={d.who} />
                 : <button className="btn g sm-btn" onClick={() => act(x => { const k = x.dishes.find(y => y.id === d.id); if (k && !k.who) k.who = meId })}>Eu levo</button>}
             </li>))}</ul> : <p className="mute m0">Nada ainda.</p>}
         </div>
@@ -182,7 +187,7 @@ function Programa() {
     <Screen title="Programação">
       <div className="card"><h3>{new Date(E.date).toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' })}</h3>
         <ul className="list">{sorted.map(x => <li key={x.id}><span className="time">{x.t}</span><span className="grow">{x.title}</span>
-          <button className="btn o sm-btn" aria-label={'Remover ' + x.title} onClick={() => act(d => { d.sched = d.sched.filter(y => y.id !== x.id) })}>✕</button></li>)}</ul></div>
+          <button className="btn ghost sm-btn" aria-label={'Remover ' + x.title} onClick={() => act(d => { d.sched = d.sched.filter(y => y.id !== x.id) })}>✕</button></li>)}</ul></div>
       <div className="card"><h3>Novo momento</h3>
         <div className="row"><input type="time" value={t} onChange={e => setT(e.target.value)} style={{ maxWidth: 130 }} aria-label="Horário" />
           <input value={n} onChange={e => setN(e.target.value)} placeholder="Ex.: Oração" aria-label="Momento" /></div>
@@ -190,7 +195,7 @@ function Programa() {
       {isOwner && <div className="card"><h3>Local e horário da ceia</h3>
         <label htmlFor="pl">Local</label><input id="pl" value={pl} onChange={e => setPl(e.target.value)} />
         <label htmlFor="dt">Data e hora</label><input id="dt" type="datetime-local" value={dt} onChange={e => setDt(e.target.value)} />
-        <button className="btn o w mt" onClick={() => { act(d => { d.place = pl.trim() || d.place; d.date = dt || d.date }); toast('Salvo', 'Todo mundo já vê a mudança') }}>Salvar</button></div>}
+        <button className="btn ghost w mt" onClick={() => { act(d => { d.place = pl.trim() || d.place; d.date = dt || d.date }); toast('Salvo', 'Todo mundo já vê a mudança') }}>Salvar</button></div>}
     </Screen>
   )
 }
@@ -217,7 +222,7 @@ function Vaquinha() {
       {isOwner && <div className="card"><h3>Configurar</h3>
         <label htmlFor="pix">Chave Pix</label><input id="pix" value={pix} onChange={e => setPix(e.target.value)} placeholder="E-mail, celular ou chave aleatória" />
         <label htmlFor="pv">Valor por pessoa</label><input id="pv" type="number" inputMode="numeric" value={v} onChange={e => setV(e.target.value)} />
-        <button className="btn o w mt" onClick={() => { act(d => { d.pay.value = Math.max(0, +v || 0); d.pay.pix = pix.trim() }); toast('Salvo', 'Vaquinha atualizada') }}>Salvar</button></div>}
+        <button className="btn ghost w mt" onClick={() => { act(d => { d.pay.value = Math.max(0, +v || 0); d.pay.pix = pix.trim() }); toast('Salvo', 'Vaquinha atualizada') }}>Salvar</button></div>}
       <div className="card"><h3>Quem já pagou</h3>
         <ul className="list">{E.people.map(p => <li key={p.id}><Avatar id={p.id} /><span className="grow">{p.name}</span>
           <button className={'pill ' + (E.pay.paid[p.id] ? 'ok' : 'no')} disabled={!isOwner} onClick={() => act(d => { d.pay.paid[p.id] = !d.pay.paid[p.id] })}>{E.pay.paid[p.id] ? 'Pago ✓' : 'Pendente'}</button></li>)}</ul>
@@ -268,7 +273,7 @@ function Roleta({ players }) {
     </svg>
     <div className="pointer">▲</div>
     <div className="spin-res">{res ? <><b>{res.p.name}</b><br />{res.d}</> : <span className="mute">Gire para sortear quem paga o desafio</span>}</div>
-    {res ? <div className="row"><button className="btn o grow" onClick={() => setRes(null)}>Não cumpriu</button>
+    {res ? <div className="row"><button className="btn ghost grow" onClick={() => setRes(null)}>Não cumpriu</button>
       <button className="btn g grow" onClick={() => { act(d => addPoints(d, res.p.id, 1)); toast('+1 ponto', res.p.name); setRes(null) }}>Cumpriu (+1)</button></div>
       : <button className="btn w" disabled={spin || players.length < 2} onClick={go}>{spin ? 'Girando…' : 'Girar roleta'}</button>}
   </div>
@@ -300,7 +305,7 @@ function Quiz() {
     setQ(q + 1)
   }
   return <div className="card"><div className="mute">Pergunta {q + 1} de {QUIZ.length} · {pts} acertos</div>
-    <h3 className="q">{txt}</h3>{opts.map((o, i) => <button key={o} className="btn o w left mb" onClick={() => answer(i)}>{o}</button>)}</div>
+    <h3 className="q">{txt}</h3>{opts.map((o, i) => <button key={o} className="btn ghost w left mb" onClick={() => answer(i)}>{o}</button>)}</div>
 }
 
 /* ================= Bingo ================= */
@@ -334,7 +339,7 @@ function Bingo() {
         <p className="mute sm center">Os números marcam sozinhos quando são sorteados.</p>
       </div>
       {B.drawn.length > 0 && <div className="card"><h3>Bolas sorteadas</h3><div className="drawn">{[...B.drawn].sort((a, b) => a - b).map(n => <span key={n}>{n}</span>)}</div></div>}
-      {isOwner && <button className="btn o w" onClick={() => openModal(<Confirm text="Começar nova rodada?" sub="Todo mundo recebe uma cartela nova." ok="Nova rodada" onOk={() => act(d => { d.bingo = { drawn: [], winner: null, round: d.bingo.round + 1 } })} />)}>Nova rodada</button>}
+      {isOwner && <button className="btn ghost w" onClick={() => openModal(<Confirm text="Começar nova rodada?" sub="Todo mundo recebe uma cartela nova." ok="Nova rodada" onOk={() => act(d => { d.bingo = { drawn: [], winner: null, round: d.bingo.round + 1 } })} />)}>Nova rodada</button>}
     </Screen>
   )
 }
@@ -392,7 +397,7 @@ function Leilao() {
           {L.by === meId ? <p className="ok-text">Você está ganhando! Segura aí.</p>
             : !L.by ? <button className="btn w" disabled={P.min > bal(meId)} onClick={() => bid(meId, 0)}>Dar lance de {fmt(P.min)}</button>
               : <div className="grid g3">{[50, 100, 200].map(v => <button key={v} className="btn" disabled={L.high + v > bal(meId)} onClick={() => bid(meId, v)}>+{v}</button>)}</div>}
-          {DEMO && <button className="btn o w mt" onClick={() => {
+          {DEMO && <button className="btn ghost w mt" onClick={() => {
             const o = players.filter(p => p.id !== meId && p.id !== L.by && bal(p.id) >= (L.by ? L.high + 50 : P.min))
             if (!o.length) return toast('Ninguém tem saldo', 'Os outros não conseguem cobrir')
             bid(pick(o).id, pick([50, 100]))
@@ -415,12 +420,12 @@ function Leilao() {
         <ul className="list">{A.prizes.map(p => <li key={p.id}><div className="grow"><b className="fw6">{p.name}</b>
           <div className="mute">{p.win ? `Arrematado por ${nameOf(E, p.win)} · ${fmt(p.price)}` : 'Lance mínimo ' + fmt(p.min)}</div></div>
           {p.win ? <Avatar id={p.win} /> : L?.pid === p.id ? <span className="pill no">Ao vivo</span>
-            : isOwner && !L && <button className="btn o sm-btn" aria-label={'Remover ' + p.name} onClick={() => act(d => { d.auc.prizes = d.auc.prizes.filter(x => x.id !== p.id) })}>✕</button>}</li>)}</ul>
+            : isOwner && !L && <button className="btn ghost sm-btn" aria-label={'Remover ' + p.name} onClick={() => act(d => { d.auc.prizes = d.auc.prizes.filter(x => x.id !== p.id) })}>✕</button>}</li>)}</ul>
         {isOwner && !L && <AddPrize />}
       </div>
       <div className="card"><h3>Saldos</h3>
         <ul className="list">{[...players].sort((a, b) => bal(b.id) - bal(a.id)).map(p => <li key={p.id}><Avatar id={p.id} /><span className="grow">{p.name}</span><b className="num">{fmt(bal(p.id))}</b></li>)}</ul>
-        {isOwner && <button className="btn o w mt" onClick={() => openModal(<Confirm text="Zerar o leilão?" sub="Saldos voltam ao início e os prêmios voltam para a fila." ok="Zerar" onOk={() => act(d => { d.auc.bal = {}; d.auc.live = null; d.auc.rewards = {}; d.auc.prizes.forEach(p => { delete p.win; delete p.price }) })} />)}>Zerar leilão</button>}
+        {isOwner && <button className="btn ghost w mt" onClick={() => openModal(<Confirm text="Zerar o leilão?" sub="Saldos voltam ao início e os prêmios voltam para a fila." ok="Zerar" onOk={() => act(d => { d.auc.bal = {}; d.auc.live = null; d.auc.rewards = {}; d.auc.prizes.forEach(p => { delete p.win; delete p.price }) })} />)}>Zerar leilão</button>}
       </div>
     </Screen>
   )
@@ -434,7 +439,7 @@ function AddPrize() {
       <button className="btn g" onClick={() => { if (!n.trim()) return; act(d => d.auc.prizes.push({ id: rid(), name: n.trim(), min: Math.max(50, +m || 100) })); setN(''); setM('') }}>+</button></div>
     <label htmlFor="st">Saldo inicial de cada pessoa</label>
     <div className="row"><input id="st" type="number" inputMode="numeric" value={st} onChange={e => setSt(e.target.value)} />
-      <button className="btn o" onClick={() => act(d => { d.auc.start = Math.max(100, +st || 1500) })}>Salvar</button></div>
+      <button className="btn ghost" onClick={() => act(d => { d.auc.start = Math.max(100, +st || 1500) })}>Salvar</button></div>
   </>
 }
 
@@ -452,9 +457,170 @@ function Ranking() {
           <div className="prog thin"><i style={{ width: `${r.pts / max * 100}%` }} /></div>
           {r.prizes > 0 && <div className="mute sm">{r.prizes} prêmio(s) no leilão</div>}</div></li>)}</ul></div>
       <p className="proto">Roleta e mímica: 1 ponto · Quiz: 1 por acerto · Bingo: 3 pontos</p>
-      {isOwner && <button className="btn o w" onClick={() => openModal(<Confirm text="Zerar o ranking?" ok="Zerar" onOk={() => act(d => { d.game.points = {} })} />)}>Zerar ranking</button>}
+      {isOwner && <button className="btn ghost w" onClick={() => openModal(<Confirm text="Zerar o ranking?" ok="Zerar" onOk={() => act(d => { d.game.points = {} })} />)}>Zerar ranking</button>}
     </Screen>
   )
+}
+
+
+/* ================= Ceia (presença, pratos, programação, vaquinha) ================= */
+function Ceia() {
+  const { ceiaTab, setCeiaTab } = useApp()
+  const T = [['pratos', 'Pratos'], ['presenca', 'Presença'], ['programa', 'Horários'], ['vaquinha', 'Vaquinha']]
+  const C = { pratos: Pratos, presenca: Presenca, programa: Programa, vaquinha: Vaquinha }[ceiaTab] || Pratos
+  return <>
+    <Header title="Ceia" />
+    <main className="main">
+      <div className="seg2 four">{T.map(([k, l]) => <button key={k} className={ceiaTab === k ? 'on' : ''} onClick={() => setCeiaTab(k)}>{l}</button>)}</div>
+      <EmbedCtx.Provider value={true}><C /></EmbedCtx.Provider>
+    </main>
+  </>
+}
+
+/* ================= Diversão ================= */
+function Diversao() {
+  const { E, go } = useApp()
+  const lead = Object.entries(E.game.points || {}).sort((a, b) => b[1] - a[1])[0]
+  const C = [
+    ['leilao', 'Leilão', E.auc.live ? 'Ao vivo agora!' : `${fmt(E.auc.start)} de mentirinha pra cada um`, 'hammer', 'var(--red)', !!E.auc.live],
+    ['bingo', 'Bingo', E.bingo.drawn.length ? `${E.bingo.drawn.length} bolas sorteadas` : 'Cartela pronta no seu celular', 'grid', '#c4632c'],
+    ['jogos', 'Brincadeiras', 'Roleta do desafio, mímica e quiz', 'game', '#6b3fa0'],
+    ['ranking', 'Ranking', lead ? `${nameOf(E, lead[0])} lidera com ${lead[1]} pts` : 'Ninguém pontuou ainda', 'trophy', 'var(--gold)']
+  ]
+  return <Screen title="Diversão" sub="Para a noite de Natal">
+    <div className="fun">{C.map(([v, t, d, ic, col, live]) => (
+      <button key={v} className={'fun-card' + (live ? ' live' : '')} onClick={() => go(v)}>
+        <span className="ic lg" style={{ background: col }}><Icon n={ic} /></span>
+        <b>{t}</b><span className="sm">{d}</span>
+      </button>))}
+    </div>
+  </Screen>
+}
+
+/* ================= Fotos ================= */
+async function compress(file) {
+  const bmp = await createImageBitmap(file)
+  let max = 1400, q = 0.8, out = ''
+  for (let i = 0; i < 4; i++) {
+    const k = Math.min(1, max / Math.max(bmp.width, bmp.height))
+    const c = document.createElement('canvas'); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k)
+    c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height)
+    out = c.toDataURL('image/jpeg', q)
+    if (out.length < 1_200_000) break
+    max -= 250; q -= 0.1
+  }
+  return out
+}
+function Fotos() {
+  const { E, meId, uid, isOwner, act, toast } = useApp()
+  const [tab, setTab] = useState(E.home ? '2025' : '2026')
+  const [list, setList] = useState([])
+  const [busy, setBusy] = useState(0)
+  const [open, setOpen] = useState(-1)
+  const fileRef = useRef(null)
+  useEffect(() => { backend.listPhotos?.(E.code).then(setList).catch(() => {}) }, [E.photosRev, E.code])
+  const items = tab === '2025'
+    ? ALBUM_2025.map(a => ({ key: a.f, src: foto(a.f), thumb: foto(a.f, true), caption: a.c }))
+    : list.map(p => ({ key: p.id, id: p.id, src: backend.photoUrl(p.id), thumb: backend.photoUrl(p.id), caption: p.caption, by: p.by_pid }))
+  const upload = async e => {
+    const files = [...(e.target.files || [])].slice(0, 10); e.target.value = ''
+    if (!files.length) return
+    setBusy(files.length)
+    let ok = 0
+    for (const f of files) {
+      try { await backend.uploadPhoto(E.code, await compress(f), '', meId); ok++ } catch (err) { console.error(err) }
+      setBusy(b => b - 1)
+    }
+    if (ok) { await act(d => { d.photosRev = (d.photosRev || 0) + 1 }); toast('Foto no mural!', ok > 1 ? `${ok} fotos enviadas` : 'Todo mundo já pode ver') }
+    else toast('Não deu para enviar', 'Tente uma foto menor')
+  }
+  const del = async it => {
+    await backend.deletePhoto(E.code, it.id); setOpen(-1)
+    await act(d => { d.photosRev = (d.photosRev || 0) + 1 })
+  }
+  const cur = items[open]
+  return <Screen title="Mural de fotos">
+    {E.home && <div className="seg2"><button className={tab === '2025' ? 'on' : ''} onClick={() => setTab('2025')}>Natal 2025</button><button className={tab === '2026' ? 'on' : ''} onClick={() => setTab('2026')}>Natal 2026</button></div>}
+    {tab === '2026' && <div className="card upload">
+      <div className="grow"><b>Mande as fotos da noite</b><span className="block sm mute">Elas aparecem para toda a família</span></div>
+      <input ref={fileRef} type="file" accept="image/*" multiple hidden onChange={upload} />
+      <button className="btn" disabled={busy > 0} onClick={() => fileRef.current?.click()}><Icon n="camera" />{busy > 0 ? `Enviando ${busy}…` : 'Enviar'}</button>
+    </div>}
+    {items.length === 0 ? <div className="empty"><Icon n="photo" /><p>Ainda não tem fotos deste Natal.<br />Seja o primeiro a mandar!</p></div>
+      : <div className="masonry">{items.map((it, i) => (
+        <button key={it.key} className="ph" onClick={() => setOpen(i)} aria-label={it.caption || 'Foto'}>
+          <img src={it.thumb} alt={it.caption || ''} loading="lazy" />
+          {it.by && <span className="ph-by">{nameOf(E, it.by)}</span>}
+        </button>))}</div>}
+    {cur && <div className="lightbox" onClick={e => e.target === e.currentTarget && setOpen(-1)}>
+      <button className="lb-x" onClick={() => setOpen(-1)} aria-label="Fechar">✕</button>
+      <img src={cur.src} alt={cur.caption || ''} />
+      <div className="lb-bar">
+        <button className="lb-nav" disabled={open === 0} onClick={() => setOpen(open - 1)} aria-label="Anterior"><Icon n="back" /></button>
+        <span className="grow center">{cur.caption || (cur.by ? 'Foto de ' + nameOf(E, cur.by) : '')}<small className="block">{open + 1} de {items.length}</small></span>
+        {cur.id && (isOwner || cur.by === meId) && <button className="lb-nav" onClick={() => del(cur)} aria-label="Apagar foto"><Icon n="trash" /></button>}
+        <button className="lb-nav" disabled={open === items.length - 1} onClick={() => setOpen(open + 1)} aria-label="Próxima"><Icon n="chev" /></button>
+      </div>
+    </div>}
+  </Screen>
+}
+
+/* ================= Administrador ================= */
+function Admin() {
+  const { E, act, isOwner, toast, go, openModal } = useApp()
+  const [pin, setPin] = useState('')
+  const [f, setF] = useState({ name: E.name, date: E.date, place: E.place })
+  const [novo, setNovo] = useState('')
+  const [edit, setEdit] = useState(null)
+  if (!isOwner) return <Screen title="Administrador">
+    <div className="card">
+      <h3 className="card-t">Entrar como administrador</h3>
+      <p className="mute m0">Use o PIN que {adminName(E)} definiu no painel.</p>
+      <input className="mt" type="password" inputMode="numeric" maxLength={8} value={pin} onChange={e => setPin(e.target.value.replace(/\D/g, ''))} placeholder="PIN" aria-label="PIN" />
+      <button className="btn w mt" disabled={pin.length < 4} onClick={async () => {
+        try { await backend.adminPin(E.code, pin, 'claim'); toast('Pronto!', 'Você agora é o administrador') } catch { toast('PIN errado', 'Confira com quem organiza') }
+      }}>Entrar</button>
+    </div>
+  </Screen>
+  const claimed = E.claims || {}
+  return <Screen title="Administrador" sub="Só você vê esta tela">
+    <div className="card">
+      <h3 className="card-t">Amigo secreto</h3>
+      <p className="mute m0">{E.secret.drawn ? 'O sorteio já foi feito.' : 'Ainda não sorteado. Faça o sorteio quando todo mundo estiver na lista.'}</p>
+      <button className="btn w mt" onClick={() => go('amigo')}>{E.secret.drawn ? 'Ver amigo secreto' : 'Ir para o sorteio'}</button>
+    </div>
+    <div className="card">
+      <h3 className="card-t">Pessoas · {E.people.length}</h3>
+      <ul className="list">{E.people.map(p => <li key={p.id}>
+        <Avatar id={p.id} />
+        {edit?.id === p.id
+          ? <><input value={edit.name} onChange={e => setEdit({ ...edit, name: e.target.value })} aria-label="Nome" />
+            <button className="btn sm-btn" onClick={() => { const n = edit.name.trim(); if (n) act(d => { const x = d.people.find(y => y.id === p.id); if (x) x.name = n }); setEdit(null) }}>Salvar</button></>
+          : <><span className="grow">{p.name}<span className="block sm mute">{claimed[p.id] ? 'Já entrou' : 'Ainda não entrou'}</span></span>
+            <button className="btn ghost sm-btn" onClick={() => setEdit({ id: p.id, name: p.name })}>Editar</button>
+            <button className="btn ghost sm-btn" aria-label={'Remover ' + p.name} onClick={() => openModal(<Confirm text={`Remover ${p.name}?`} sub="A pessoa sai da lista, dos pratos e da vaquinha." ok="Remover" onOk={() => act(d => {
+              d.people = d.people.filter(x => x.id !== p.id); d.dishes.forEach(x => { if (x.who === p.id) x.who = '' })
+              delete d.pay.paid[p.id]; if (d.claims) delete d.claims[p.id]
+            })} />)}><Icon n="trash" /></button></>}
+      </li>)}</ul>
+      <div className="row mt"><input value={novo} onChange={e => setNovo(e.target.value)} placeholder="Adicionar pessoa" aria-label="Adicionar pessoa" />
+        <button className="btn" onClick={() => { const n = novo.trim(); if (!n) return; act(d => d.people.push({ id: 'p' + rid(), name: n, rsvp: 'sim', guests: 0, diet: [], group: 'Adultos' })); setNovo('') }}><Icon n="plus" /></button></div>
+    </div>
+    <div className="card">
+      <h3 className="card-t">Evento</h3>
+      <label htmlFor="an">Nome</label><input id="an" value={f.name} onChange={e => setF({ ...f, name: e.target.value })} />
+      <label htmlFor="ad">Data e hora da ceia</label><input id="ad" type="datetime-local" value={f.date} onChange={e => setF({ ...f, date: e.target.value })} />
+      <label htmlFor="ap">Local</label><input id="ap" value={f.place} onChange={e => setF({ ...f, place: e.target.value })} />
+      <button className="btn w mt" onClick={() => { act(d => { d.name = f.name.trim() || d.name; d.date = f.date || d.date; d.place = f.place.trim() || d.place }); toast('Salvo', 'Todo mundo já vê a mudança') }}>Salvar</button>
+    </div>
+    {!DEMO && <div className="card">
+      <h3 className="card-t">PIN do administrador</h3>
+      <p className="mute m0">Com ele você vira administrador em outro celular (em "Sou o administrador"). Não compartilhe.</p>
+      <div className="row mt"><input type="password" inputMode="numeric" maxLength={8} value={pin} onChange={e => setPin(e.target.value.replace(/\D/g, ''))} placeholder="4 a 8 números" aria-label="Novo PIN" />
+        <button className="btn" disabled={pin.length < 4} onClick={async () => { try { await backend.adminPin(E.code, pin, 'set'); act(d => { d.adminPin = true }); setPin(''); toast('PIN salvo', 'Guarde bem') } catch { toast('Não salvou', 'Tente de novo') } }}>Salvar</button></div>
+      {E.adminPin && <p className="ok-text sm">PIN já definido</p>}
+    </div>}
+  </Screen>
 }
 
 /* ================= Notificações ================= */
@@ -472,4 +638,4 @@ function Avisos() {
   )
 }
 
-export const VIEWS = { amigo: Amigo, presenca: Presenca, pratos: Pratos, programa: Programa, vaquinha: Vaquinha, jogos: Jogos, bingo: Bingo, leilao: Leilao, ranking: Ranking, avisos: Avisos }
+export const VIEWS = { amigo: Amigo, ceia: Ceia, diversao: Diversao, fotos: Fotos, admin: Admin, jogos: Jogos, bingo: Bingo, leilao: Leilao, ranking: Ranking, avisos: Avisos }

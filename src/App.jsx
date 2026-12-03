@@ -1,13 +1,14 @@
 import React, { createContext, useContext, useEffect, useRef, useState, useCallback } from 'react'
 import { backend, DEMO } from './backend'
-import { newEvent, demoEvent, newCode, fmt, COLORS } from './lib'
+import { newEvent, demoEvent, newCode, fmt, COLORS, schedKey } from './lib'
 import { NATIVE, ADSENSE, loadAdsense, showBanner, showInterstitial, scheduleCountdown, notifyNow, askPermission } from './native'
 import { Icon } from './icons'
 import * as Screens from './screens'
-import { HOME, HOME_CODE, homeEvent } from './casa'
+import { HOME, HOME_CODE, homeEvent, ALBUM_2025, foto } from './casa'
 
 export const Ctx = createContext(null)
 export const useApp = () => useContext(Ctx)
+export const EmbedCtx = createContext(false)
 
 const store = {
   get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d } catch { return d } },
@@ -15,40 +16,37 @@ const store = {
 }
 export const DEFAULT_NOTIF = { countdown: true, secret: true, dishes: true, pay: true, auction: true, bingo: true }
 
+/* ---------- navegação ---------- */
+export const TABS = [
+  ['hub', 'Início', 'home'], ['ceia', 'Ceia', 'dish'], ['amigo', 'Amigo', 'gift'], ['diversao', 'Diversão', 'game'], ['fotos', 'Fotos', 'photo']
+]
+const CEIA = ['presenca', 'pratos', 'programa', 'vaquinha']
+const PARENT = { leilao: 'diversao', bingo: 'diversao', jogos: 'diversao', ranking: 'diversao', avisos: 'hub', admin: 'hub' }
+const tabOf = v => (CEIA.includes(v) ? 'ceia' : PARENT[v] || v)
+
 /* ---------- peças compartilhadas ---------- */
 export function Avatar({ id, size = 36 }) {
   const { E } = useApp()
   const i = Math.max(0, E.people.findIndex(p => p.id === id))
   const p = E.people[i]
-  return <span className="av" style={{ background: COLORS[i % COLORS.length], width: size, height: size }}>{(p?.name || '?').trim()[0]?.toUpperCase()}</span>
+  return <span className="av" style={{ background: COLORS[i % COLORS.length], width: size, height: size, fontSize: size * 0.4 }}>{(p?.name || '?').trim()[0]?.toUpperCase()}</span>
 }
 export const nameOf = (E, id) => E.people.find(p => p.id === id)?.name || '—'
+export const adminName = E => {
+  const pid = Object.entries(E.claims || {}).find(([, u]) => u === E.owner)?.[0]
+  return pid ? nameOf(E, pid) : 'quem organiza'
+}
 
-const Trees = () => (
-  <svg className="trees" viewBox="0 0 400 70" preserveAspectRatio="none" aria-hidden="true">
-    {[0, 40, 85, 130, 175, 220, 262, 305, 350].map((x, i) => {
-      const h = 40 + (i % 3) * 12
-      return <path key={i} d={`M${x + 20} ${70 - h} L${x + 38} 70 L${x + 2} 70Z`} fill={i % 2 ? '#0a3a24' : '#0c4429'} />
-    })}
-    {Array.from({ length: 22 }, (_, i) => (
-      <circle key={'l' + i} className="lt" style={{ animationDelay: `${(i % 5) * 0.3}s` }} cx={10 + i * 18} cy={12 + (i * 7) % 22} r="2" fill={['#ffd76a', '#ff5a6e', '#fff'][i % 3]} />
-    ))}
-  </svg>
-)
-
-const PHOTO_BG = { backgroundImage: `linear-gradient(180deg, rgba(10,58,36,.55), rgba(10,58,36,.92)), url(${import.meta.env.BASE_URL}casa.jpg)` }
-
-export function Header({ title, back = true, photo = false, children }) {
-  const { go, me, openWho } = useApp()
+export function Header({ title, sub }) {
+  const { go, view, me, openWho } = useApp()
+  const embedded = useContext(EmbedCtx)
+  if (embedded) return null
+  const parent = PARENT[view]
   return (
-    <header className={'top' + (photo ? ' photo' : '')} style={photo ? PHOTO_BG : undefined}>
-      {!photo && <Trees />}
-      <div className="bar">
-        {back && <button className="back" onClick={() => go('hub')} aria-label="Voltar ao início">‹</button>}
-        <h1>{title}</h1>
-        <button className="who" onClick={openWho}>{me?.name} ▾</button>
-      </div>
-      {children}
+    <header className="bar">
+      {parent ? <button className="icon-btn" onClick={() => go(parent)} aria-label="Voltar"><Icon n="back" /></button> : <span className="bar-gap" />}
+      <div className="bar-t"><h1>{title}</h1>{sub && <small>{sub}</small>}</div>
+      <button className="me-btn" onClick={openWho} aria-label="Sua conta">{me?.name?.trim()[0]?.toUpperCase() || '?'}</button>
     </header>
   )
 }
@@ -56,40 +54,57 @@ export function Header({ title, back = true, photo = false, children }) {
 export function AdBar() {
   const ref = useRef(null)
   useEffect(() => {
-    if (NATIVE || !ADSENSE || !ref.current) return
+    if (HOME || NATIVE || !ADSENSE || !ref.current) return
     loadAdsense()
     try { (window.adsbygoogle = window.adsbygoogle || []).push({}) } catch { /* bloqueador */ }
   }, [])
-  if (NATIVE) return <div className="ad-space" />
+  if (HOME || NATIVE) return null
   return (
     <div className="ad" ref={ref}>
       {ADSENSE
-        ? <ins className="adsbygoogle" style={{ display: 'block', width: '100%', height: 60 }} data-ad-client={ADSENSE.client} data-ad-slot={ADSENSE.slot} data-ad-format="horizontal" data-full-width-responsive="false" />
+        ? <ins className="adsbygoogle" style={{ display: 'block', width: '100%', height: 54 }} data-ad-client={ADSENSE.client} data-ad-slot={ADSENSE.slot} data-ad-format="horizontal" data-full-width-responsive="false" />
         : <span><b>AD</b> Espaço do anúncio</span>}
     </div>
   )
 }
 
-function Countdown({ date }) {
+function TabBar() {
+  const { view, go } = useApp()
+  const cur = tabOf(view)
+  return (
+    <nav className={'tabbar' + (HOME || NATIVE ? '' : ' with-ad')} aria-label="Navegação">
+      {TABS.map(([v, l, ic]) => (
+        <button key={v} className={cur === v ? 'on' : ''} onClick={() => go(v)} aria-current={cur === v ? 'page' : undefined}>
+          <Icon n={ic} /><span>{l}</span>
+        </button>
+      ))}
+    </nav>
+  )
+}
+
+export function useCountdown(date) {
   const [, tick] = useState(0)
   useEffect(() => { const t = setInterval(() => tick(x => x + 1), 1000); return () => clearInterval(t) }, [])
   const p = Math.max(0, new Date(date) - new Date())
-  const c = [Math.floor(p / 864e5), Math.floor(p / 36e5) % 24, Math.floor(p / 6e4) % 60, Math.floor(p / 1e3) % 60]
+  return [Math.floor(p / 864e5), Math.floor(p / 36e5) % 24, Math.floor(p / 6e4) % 60, Math.floor(p / 1e3) % 60]
+}
+function Countdown({ date }) {
+  const c = useCountdown(date)
   return (
     <div className="count" role="timer">
       {['dias', 'horas', 'min', 'seg'].map((l, i) => <div key={l}><b>{String(c[i]).padStart(2, '0')}</b><span>{l}</span></div>)}
     </div>
   )
 }
+const dateLabel = d => new Date(d).toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' }) + ' · ' + new Date(d).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
 
-/* ---------- Entrada ---------- */
+/* ---------- Entrada (app geral) ---------- */
 function Entry({ onEnter }) {
   const [mode, setMode] = useState('join')
   const [f, setF] = useState({ code: '', name: '', evName: 'Natal da Família', date: '2026-12-24T20:00', place: '' })
   const [err, setErr] = useState(''); const [busy, setBusy] = useState(false)
   const set = k => e => setF({ ...f, [k]: e.target.value })
   const run = fn => async () => { setErr(''); setBusy(true); try { await fn() } catch (e) { console.error(e); setErr('Não deu certo. Confira a internet e tente de novo.') } setBusy(false) }
-
   const join = run(async () => {
     const code = f.code.trim().toUpperCase(); const name = f.name.trim()
     if (!code || !name) return setErr('Preencha o código e seu nome.')
@@ -112,31 +127,25 @@ function Entry({ onEnter }) {
     const uid = await backend.uid(); const ev = demoEvent(uid, f.name.trim() || 'Você')
     await backend.create(ev); onEnter(ev.code, uid)
   })
-
   return (
     <div className="app">
-      <div className="top" style={{ paddingBottom: 70 }}>
-        <Trees />
+      <section className="hero plain">
         <div className="hero-in">
-          <span className="ic hero-ic"><Icon n="gift" /></span>
-          <h2>Natal Vision</h2>
+          <span className="brand-ic"><Icon n="gift" /></span>
+          <h2 className="display">Natal <em>Vision</em></h2>
           <p>Amigo secreto, ceia, vaquinha, leilão e bingo da família em um só lugar.</p>
         </div>
-      </div>
+      </section>
       <main className="main">
-        <div className="tabs" role="tablist">
+        <div className="seg2">
           <button className={mode === 'join' ? 'on' : ''} onClick={() => setMode('join')}>Entrar com código</button>
           <button className={mode === 'create' ? 'on' : ''} onClick={() => setMode('create')}>Organizar um Natal</button>
         </div>
         <div className="card">
           {mode === 'join' ? <>
-            <h3>Entrar no Natal</h3>
-            <p className="mute m0">Sem cadastro: só o código do evento e seu nome.</p>
             <label htmlFor="c">Código do evento</label>
             <input id="c" value={f.code} onChange={set('code')} placeholder="Ex.: NV7K2P" autoCapitalize="characters" autoComplete="off" />
           </> : <>
-            <h3>Organizar um Natal novo</h3>
-            <p className="mute m0">Depois é só mandar o código no grupo da família.</p>
             <label htmlFor="en">Nome do evento</label><input id="en" value={f.evName} onChange={set('evName')} />
             <label htmlFor="ed">Data e hora da ceia</label><input id="ed" type="datetime-local" value={f.date} onChange={set('date')} />
             <label htmlFor="ep">Local</label><input id="ep" value={f.place} onChange={set('place')} placeholder="Ex.: Casa da Vó" />
@@ -144,78 +153,15 @@ function Entry({ onEnter }) {
           <label htmlFor="n">Seu nome</label>
           <input id="n" value={f.name} onChange={set('name')} placeholder="Como a família te chama" />
           {err && <p className="err">{err}</p>}
-          <button className={'btn w mt ' + (mode === 'create' ? 'g' : '')} disabled={busy} onClick={mode === 'join' ? join : create}>
+          <button className="btn w mt" disabled={busy} onClick={mode === 'join' ? join : create}>
             {busy ? 'Aguarde…' : mode === 'join' ? 'Entrar' : 'Criar evento'}
           </button>
         </div>
-        <button className="btn o w" disabled={busy} onClick={demo}>Ver demonstração com família de exemplo</button>
-        {DEMO && <p className="proto">Modo demonstração: os dados ficam só neste aparelho até o Firebase ser configurado.</p>}
+        <button className="btn ghost w" disabled={busy} onClick={demo}>Ver demonstração com família de exemplo</button>
+        {DEMO && <p className="fine">Modo demonstração: os dados ficam só neste aparelho.</p>}
       </main>
     </div>
   )
-}
-
-/* ---------- Início ---------- */
-function Hub() {
-  const { E, go, meId, openModal, toast } = useApp()
-  const paid = E.people.filter(p => E.pay.paid[p.id]).length
-  const free = E.dishes.filter(d => !d.who).length
-  const yes = E.people.filter(p => p.rsvp === 'sim').reduce((s, p) => s + 1 + (+p.guests || 0), 0)
-  const me = E.people.find(p => p.id === meId)
-  const lead = Object.entries(E.game.points || {}).sort((a, b) => b[1] - a[1])[0]
-  const T = [
-    ['amigo', 'Amigo secreto', E.secret.drawn ? 'Sorteio feito' : 'Falta sortear', 'gift', '#c8102e'],
-    ['presenca', 'Presença', `${yes} confirmados`, 'users', '#2f7d5b'],
-    ['pratos', 'Pratos', free ? `${free} sem dono` : `${E.dishes.length} pratos`, 'dish', '#0f5132'],
-    ['programa', 'Programação', `${E.sched.length} momentos`, 'clock', '#b07d12'],
-    ['vaquinha', 'Vaquinha', `${paid}/${E.people.length} pagaram`, 'money', '#1d6fa5'],
-    ['jogos', 'Brincadeiras', 'Roleta, mímica, quiz', 'game', '#7a3b8f'],
-    ['bingo', 'Bingo', E.bingo.drawn.length ? `${E.bingo.drawn.length} bolas sorteadas` : 'Cartela pronta', 'grid', '#d2552a'],
-    ['leilao', 'Leilão', E.auc.live ? 'Ao vivo agora!' : `${fmt(E.auc.start)} de mentirinha`, 'hammer', '#9e0b23'],
-    ['ranking', 'Ranking', lead ? `${nameOf(E, lead[0])} lidera` : 'Ninguém pontuou', 'trophy', '#5a6b2b']
-  ]
-  const invite = `Bora organizar o ${E.name}! Baixe o Natal Vision e entre com o código ${E.code}`
-  const share = () => openModal(
-    <>
-      <h3>Convidar a família</h3>
-      <p className="mute">Mande este texto no grupo do WhatsApp:</p>
-      <div className="card soft">{invite}</div>
-      <div className="row">
-        <a className="btn g grow center" href={`https://wa.me/?text=${encodeURIComponent(invite)}`} target="_blank" rel="noreferrer">Abrir WhatsApp</a>
-        <button className="btn o" onClick={() => navigator.clipboard?.writeText(invite).then(() => toast('Copiado', 'Cole no grupo da família'), () => toast('Não deu para copiar', 'Selecione o texto e copie'))}>Copiar</button>
-      </div>
-    </>
-  )
-  return <>
-    <Header title={E.name} back={false} photo={!!E.home}>
-      <div className="sub">Faltam para a ceia · {E.place}</div>
-      <Countdown date={E.date} />
-    </Header>
-    <main className="main">
-      {me && me.rsvp !== 'sim' && <button className="card warn w left" onClick={() => go('presenca')}><b>Você ainda não confirmou presença</b><div className="mute">Toque para confirmar</div></button>}
-      {E.auc.live && <button className="card live w left" onClick={() => go('leilao')}><b>O leilão está ao vivo!</b><div>Toque para dar seu lance</div></button>}
-      <div className="grid">
-        {T.map(t => (
-          <button key={t[0]} className="tile" onClick={() => go(t[0])}>
-            <span className="ic" style={{ background: t[4] }}><Icon n={t[3]} /></span>
-            <span><b>{t[1]}</b><small>{t[2]}</small></span>
-          </button>
-        ))}
-      </div>
-      <div className="card mt">
-        <div className="row"><span className="ic" style={{ background: 'var(--green)' }}><Icon n="share" /></span>
-          <div className="grow"><b>Código: {E.code}</b><div className="mute">{E.people.length} pessoas no evento</div></div>
-          <button className="btn o" onClick={share}>Convidar</button></div>
-      </div>
-      <div className="card">
-        <div className="row"><span className="ic" style={{ background: 'var(--gold)' }}><Icon n="bell" /></span>
-          <div className="grow"><b>Notificações</b><div className="mute">Lembretes de prato, Pix, leilão e bingo</div></div>
-          <button className="btn o" onClick={() => go('avisos')}>Ajustar</button></div>
-      </div>
-      {DEMO && <p className="proto">Demonstração: toque no seu nome lá em cima para fingir ser outra pessoa da família.</p>}
-    </main>
-    <AdBar />
-  </>
 }
 
 /* ---------- Modo casa: escolher o próprio nome ---------- */
@@ -252,34 +198,35 @@ function HomePicker({ onEnter }) {
   }
   return (
     <div className="app">
-      <div className="top photo" style={{ ...PHOTO_BG, paddingBottom: 34 }}>
-        <div className="hero-in">
-          <span className="ic hero-ic"><Icon n="gift" /></span>
-          <h2>{E?.name || 'Natal em Família'}</h2>
-          <p>Amigo secreto, pratos, vaquinha, leilão e bingo da nossa ceia.</p>
+      <section className="hero" style={{ backgroundImage: `url(${foto('hero')})` }}>
+        <div className="hero-shade" />
+        <div className="hero-in bottom">
+          <span className="pill-glass">Natal 2026</span>
+          <h2 className="display">{(E?.name || 'Natal em Família').replace(/ Família$/, '')} <em>Família</em></h2>
+          {E && <p>{dateLabel(E.date)} · {E.place}</p>}
         </div>
-      </div>
-      <main className="main">
+      </section>
+      <main className="main lift">
         {err && <div className="card warn"><b>{err}</b></div>}
-        {!E && !err && <div className="center" style={{ padding: 30 }}><div className="spinner" style={{ margin: '0 auto' }} /></div>}
+        {!E && !err && <div className="center pad"><div className="spinner" /></div>}
         {E && <>
           <div className="card">
-            <h3>Quem é você?</h3>
+            <h3 className="card-t">Quem é você?</h3>
             <p className="mute m0">Toque no seu nome. Só precisa fazer isso uma vez neste celular.</p>
             <div className="names">
               {E.people.map((p, i) => {
                 const other = E.claims?.[p.id] && E.claims[p.id] !== uid
                 return <button key={p.id} className="name" onClick={() => pick(p)}>
-                  <span className="av" style={{ background: COLORS[i % COLORS.length], width: 40, height: 40 }}>{p.name.trim()[0]?.toUpperCase()}</span>
-                  <span className="grow left"><b>{p.name}</b>{other && <small className="mute block">Já entrou em outro celular</small>}</span>
+                  <span className="av" style={{ background: COLORS[i % COLORS.length], width: 38, height: 38 }}>{p.name.trim()[0]?.toUpperCase()}</span>
+                  <span className="grow left"><b>{p.name}</b>{other && <small className="mute block">Já entrou</small>}</span>
                 </button>
               })}
             </div>
           </div>
           <div className="card">
-            <h3>Não está na lista?</h3>
+            <h3 className="card-t">Não está na lista?</h3>
             <div className="row"><input value={novo} onChange={e => setNovo(e.target.value)} placeholder="Seu nome" aria-label="Seu nome" />
-              <button className="btn g" onClick={add}>Entrar</button></div>
+              <button className="btn" onClick={add}>Entrar</button></div>
           </div>
         </>}
       </main>
@@ -287,11 +234,93 @@ function HomePicker({ onEnter }) {
         <div className="sheet" role="dialog" aria-modal="true">
           <h3>Você é {ask.name}?</h3>
           <p className="mute">Esse nome já foi escolhido em outro celular. Se for você mesmo (trocou de celular, por exemplo), pode continuar.</p>
-          <div className="row mt"><button className="btn o grow" onClick={() => setAsk(null)}>Não sou</button>
+          <div className="row mt"><button className="btn ghost grow" onClick={() => setAsk(null)}>Não sou</button>
             <button className="btn grow" onClick={() => { const id = ask.id; setAsk(null); claim(id) }}>Sou eu</button></div>
         </div></div>}
     </div>
   )
+}
+
+/* ---------- Início ---------- */
+function Row({ icon, color, title, text, onClick, done }) {
+  return (
+    <button className="row-item" onClick={onClick}>
+      <span className="ic" style={{ background: color }}><Icon n={icon} /></span>
+      <span className="grow left"><b>{title}</b><span className={'block sm ' + (done ? 'ok-text' : 'mute')}>{text}</span></span>
+      <span className="chev"><Icon n="chev" /></span>
+    </button>
+  )
+}
+
+function Hub() {
+  const { E, go, meId, me, isOwner } = useApp()
+  const c = useCountdown(E.date)
+  const mine = E.dishes.filter(d => d.who === meId).map(d => d.name)
+  const owes = E.pay.value > 0 && !E.pay.paid[meId]
+  const sched = [...E.sched].sort((a, b) => schedKey(a.t).localeCompare(schedKey(b.t))).slice(0, 4)
+  const yes = E.people.filter(p => p.rsvp === 'sim').reduce((s, p) => s + 1 + (+p.guests || 0), 0)
+  const [first, ...rest] = (E.name || 'Natal em Família').split(' ')
+  return <>
+    <section className="hero tall" style={E.home ? { backgroundImage: `url(${foto('hero')})` } : undefined}>
+      {E.home ? <div className="hero-shade" /> : null}
+      <div className="hero-top">
+        <span className="pill-glass">{E.place}</span>
+        <HeroMe />
+      </div>
+      <div className="hero-in bottom">
+        <h2 className="display">{rest.length ? <>{first} {rest.slice(0, -1).join(' ')} <em>{rest.at(-1)}</em></> : <em>{first}</em>}</h2>
+        <p>{dateLabel(E.date)}</p>
+        <div className="count glass" role="timer">
+          {['dias', 'horas', 'min', 'seg'].map((l, i) => <div key={l}><b>{String(c[i]).padStart(2, '0')}</b><span>{l}</span></div>)}
+        </div>
+      </div>
+    </section>
+    <main className="main lift">
+      {E.auc.live && <button className="card live w left" onClick={() => go('leilao')}><b>O leilão está ao vivo!</b><span className="block">Toque para dar seu lance</span></button>}
+
+      <h3 className="sec">Sua parte, {me?.name}</h3>
+      <div className="card list-card">
+        <Row icon="users" color="#2f7d5b" title="Presença" onClick={() => go('presenca')}
+          text={me?.rsvp === 'sim' ? `Confirmado${+me.guests ? ` com ${me.guests} acompanhante(s)` : ''}` : me?.rsvp === 'nao' ? 'Você disse que não vai' : 'Confirme se você vai'} done={me?.rsvp === 'sim'} />
+        <Row icon="dish" color="#0f3d2e" title="O que você leva" onClick={() => go('pratos')}
+          text={mine.length ? mine.join(', ') : 'Escolha um prato ou bebida'} done={mine.length > 0} />
+        {E.pay.value > 0 && <Row icon="money" color="#1d6fa5" title="Vaquinha" onClick={() => go('vaquinha')}
+          text={owes ? `Falta seu Pix de ${fmt(E.pay.value)}` : 'Pago, valeu!'} done={!owes} />}
+        <Row icon="gift" color="#b3122e" title="Amigo secreto" onClick={() => go('amigo')}
+          text={E.secret.drawn ? (E.secret.seen[meId] ? 'Você já viu quem tirou' : 'Sorteio feito! Toque para ver') : `O sorteio será feito por ${adminName(E)} na hora certa`} done={!!E.secret.seen[meId]} />
+      </div>
+
+      <div className="sec-row"><h3 className="sec">A noite</h3><button className="link" onClick={() => go('programa')}>Ver tudo</button></div>
+      <div className="card timeline">
+        {sched.map(x => <div key={x.id} className="tl"><span className="time">{x.t}</span><span className="dot" /><span>{x.title}</span></div>)}
+      </div>
+
+      {E.home && <>
+        <div className="sec-row"><h3 className="sec">Natal 2025</h3><button className="link" onClick={() => go('fotos')}>Abrir mural</button></div>
+        <div className="strip">
+          {ALBUM_2025.map(a => <button key={a.f} className="strip-ph" onClick={() => go('fotos')} aria-label={a.c}><img src={foto(a.f, true)} alt={a.c} loading="lazy" /></button>)}
+        </div>
+      </>}
+
+      <div className="stats">
+        <div><b>{yes}</b><span>confirmados</span></div>
+        <div><b>{E.dishes.length}</b><span>pratos</span></div>
+        <div><b>{E.auc.prizes.length}</b><span>prêmios no leilão</span></div>
+      </div>
+
+      {isOwner && <button className="card admin w left" onClick={() => go('admin')}>
+        <span className="ic" style={{ background: 'var(--gold)' }}><Icon n="lock" /></span>
+        <span className="grow"><b>Painel do administrador</b><span className="block sm mute">Sorteio, pessoas, data, local e PIN</span></span>
+        <span className="chev"><Icon n="chev" /></span>
+      </button>}
+      <button className="link center w mt" onClick={() => go('avisos')}>Notificações</button>
+      {DEMO && <p className="fine">Demonstração: toque na sua inicial lá em cima para fingir ser outra pessoa.</p>}
+    </main>
+  </>
+}
+function HeroMe() {
+  const { me, openWho } = useApp()
+  return <button className="me-btn glass" onClick={openWho} aria-label="Sua conta">{me?.name?.trim()[0]?.toUpperCase() || '?'}</button>
 }
 
 /* ---------- App ---------- */
@@ -299,6 +328,7 @@ export default function App() {
   const [session, setSession] = useState(() => store.get('nv-session', null))
   const [E, setE] = useState(undefined)
   const [view, setView] = useState('hub')
+  const [ceiaTab, setCeiaTab] = useState('pratos')
   const [modal, setModal] = useState(null)
   const [t, setT] = useState(null)
   const [notif, setNotifState] = useState(() => store.get('nv-notif', DEFAULT_NOTIF))
@@ -331,7 +361,7 @@ export default function App() {
     if (E.bingo.drawn.length > p.bingo.drawn.length && view !== 'bingo') toast('Nova bola no bingo', 'Número ' + E.bingo.drawn.at(-1))
   }, [E])
 
-  // Lembretes locais da contagem regressiva
+  // Lembretes locais (contagem regressiva, Pix pendente, seu prato)
   const meIdS = session?.meId
   const myDishes = E ? E.dishes.filter(d => d.who === meIdS).map(d => d.name).join(', ') : ''
   const owes = E ? !E.pay.paid[meIdS] && E.pay.value > 0 : false
@@ -343,7 +373,7 @@ export default function App() {
     if (notif.countdown || extra.length) scheduleCountdown(notif.countdown ? E : { ...E, date: '1970-01-01' }, extra)
   }, [E?.date, E?.place, notif.countdown, notif.pay, notif.dishes, owes, myDishes])
 
-  // Fecha o lote do leilão quando o tempo acaba (transação garante que fecha uma vez só)
+  // Fecha o lote do leilão quando o tempo acaba
   useEffect(() => {
     if (!E?.auc.live) return
     const timer = setInterval(() => {
@@ -355,7 +385,7 @@ export default function App() {
         const P = d.auc.prizes.find(x => x.id === l.pid)
         if (l.by && P) { P.win = l.by; P.price = l.high; d.auc.bal[l.by] = (d.auc.bal[l.by] ?? d.auc.start) - l.high }
         d.auc.live = null
-      })
+      }).catch(() => {})
     }, 500)
     return () => clearInterval(timer)
   }, [E?.auc.live?.pid, E?.auc.live?.end])
@@ -376,10 +406,14 @@ export default function App() {
 
   const meId = session.meId
   const me = E.people.find(p => p.id === meId)
-  const go = v => { setView(v); window.scrollTo(0, 0) }
+  const go = v => {
+    if (CEIA.includes(v)) { setCeiaTab(v); setView('ceia') } else setView(v)
+    window.scrollTo(0, 0)
+  }
   const act = fn => backend.mutate(E.code, fn).catch(e => { console.error(e); toast('Ops', 'Não salvou. Confira a internet.') })
   const openModal = c => setModal(c)
   const closeModal = () => setModal(null)
+  const isOwner = DEMO || (!!uid && E.owner === uid)
   const openWho = () => openModal(
     <>
       <h3>{me?.name}</h3>
@@ -389,17 +423,19 @@ export default function App() {
           <li key={p.id}><button className="li-btn" onClick={() => { const s = { ...session, meId: p.id }; setSession(s); store.set('nv-session', s); closeModal() }}>
             <Avatar id={p.id} /><span className="grow left">{p.name}</span>{p.id === meId && <span className="pill ok">Agora</span>}</button></li>
         ))}</ul>
-      </> : HOME ? <p className="mute">{E.owner === uid ? 'Você é quem organiza este Natal.' : 'Não é você? Toque em trocar de pessoa.'}</p>
-        : <p className="mute">Código do evento: <b>{E.code}</b></p>}
-      <button className="btn o w mt" onClick={leave}>{HOME ? 'Trocar de pessoa' : 'Sair do evento'}</button>
+      </> : <p className="mute">{isOwner ? 'Você é o administrador deste Natal.' : HOME ? `Quem organiza: ${adminName(E)}.` : `Código do evento: ${E.code}`}</p>}
+      {!isOwner && HOME && <button className="btn ghost w mt" onClick={() => { closeModal(); go('admin') }}>Sou o administrador</button>}
+      <button className="btn ghost w mt" onClick={leave}>{HOME ? 'Trocar de pessoa' : 'Sair do evento'}</button>
     </>
   )
-  const ctx = { E, me, meId, isOwner: DEMO || (!!uid && E.owner === uid), act, go, view, toast, openModal, closeModal, openWho, notif, setNotif }
+  const ctx = { E, me, meId, uid, isOwner, act, go, view, toast, openModal, closeModal, openWho, notif, setNotif, ceiaTab, setCeiaTab }
   const V = { hub: Hub, ...Screens.VIEWS }[view] || Hub
 
   return (
     <Ctx.Provider value={ctx}>
-      <div className="app"><V /></div>
+      <div className={'app has-tabs' + (HOME || NATIVE ? '' : ' has-ad')}><V /></div>
+      <TabBar />
+      <AdBar />
       {modal && <div className="modal" onClick={e => e.target === e.currentTarget && closeModal()}>
         <div className="sheet" role="dialog" aria-modal="true">
           <button className="x" onClick={closeModal} aria-label="Fechar">✕</button>

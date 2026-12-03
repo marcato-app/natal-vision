@@ -45,6 +45,12 @@ function localBackend() {
       mem[code] = d; write('nv-ev-' + code, d); emit(code)
     },
     async setSecrets(code, map) { write('nv-sec-' + code, map) },
+    _photos: [],
+    photoUrl(id) { return (this._photos.find(p => p.id === id) || {}).data || '' },
+    async listPhotos() { return this._photos.map(({ data, ...p }) => p) },
+    async uploadPhoto(code, data, caption, by) { const id = 'f' + rid(); this._photos.unshift({ id, by_pid: by, caption, created_at: Date.now(), data }); return id },
+    async deletePhoto(code, id) { this._photos = this._photos.filter(p => p.id !== id) },
+    async adminPin() { /* demonstração: todo mundo é administrador */ },
     watchSecret(code, pid, cb) {
       const f = () => cb((read('nv-sec-' + code) || {})[pid] || null); f()
       const un = this.subscribe(code, f); return un
@@ -177,6 +183,19 @@ function cloudflareBackend() {
     async setSecrets(code, map) {
       const r = await call(`/ev/${code}/secrets`, { method: 'POST', body: JSON.stringify({ map }) })
       if (r.status !== 200) throw new Error('secrets ' + r.status)
+    },
+    photoUrl: id => API + '/ph/' + id,
+    async listPhotos(code) { const r = await call(`/ev/${code}/photos`); return r.status === 200 ? r.body.photos : [] },
+    async uploadPhoto(code, data, caption, by) {
+      const r = await call(`/ev/${code}/photos`, { method: 'POST', body: JSON.stringify({ data, caption, by }) })
+      if (r.status !== 200) throw new Error(r.body.error || 'upload ' + r.status)
+      return r.body.id
+    },
+    async deletePhoto(code, id) { await call(`/ev/${code}/photos/${id}`, { method: 'DELETE' }) },
+    async adminPin(code, pin, action) {
+      const r = await call(`/ev/${code}/admin`, { method: 'POST', body: JSON.stringify({ pin, action }) })
+      if (r.status !== 200) throw new Error(r.body.error || 'admin')
+      if (action === 'claim') { delete cache[code]; await pull(code) }
     },
     watchSecret(code, pid, cb) {
       let lastDrawn = null

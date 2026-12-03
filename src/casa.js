@@ -21,3 +21,15 @@ export function homeEvent(ownerUid) {
   ev.home = true
   return ev
 }
+
+// Álbum do Natal passado (arquivos em public/fotos)
+export const ALBUM_2025 = [
+  { f: 'familia', c: 'A família reunida' },
+  { f: 'mesa-arvore', c: 'A mesa pronta' },
+  { f: 'frutas', c: 'Mesa de frutas' },
+  { f: 'ceia', c: 'A ceia' },
+  { f: 'mesa-posta', c: 'Cada lugar arrumado' },
+  { f: 'frutas-familia', c: 'Bastidores' },
+  { f: 'mesa-story', c: 'Juro que tentei, dentro das minhas limitações ❤️' }
+]
+export const foto = (f, p) => `${import.meta.env.BASE_URL}fotos/${f}${p ? '-p' : ''}.jpg`
