@@ -1,0 +1,45 @@
+# Publica o site + API no Cloudflare Workers (banco D1 natal-db).
+# Precisa dos segredos do repositório: CLOUDFLARE_API_TOKEN e CLOUDFLARE_ACCOUNT_ID.
+name: Publicar no Cloudflare
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Conferir segredos
+        id: ok
+        env:
+          T: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          if [ -n "$T" ]; then echo "go=true" >> $GITHUB_OUTPUT
+          else echo "go=false" >> $GITHUB_OUTPUT; echo "::warning::Falta o segredo CLOUDFLARE_API_TOKEN (Settings > Secrets and variables > Actions)."; fi
+
+      - uses: actions/setup-node@v5
+        if: steps.ok.outputs.go == 'true'
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Montar o site
+        if: steps.ok.outputs.go == 'true'
+        run: npm ci && npm run build
+
+      - name: Publicar
+        id: wr
+        if: steps.ok.outputs.go == 'true'
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: deploy
+
+      - name: Endereço do site
+        if: steps.ok.outputs.go == 'true'
+        run: echo "::notice title=Natal Vision no ar::${{ steps.wr.outputs.deployment-url }}"

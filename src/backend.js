@@ -15,7 +15,8 @@ const cfg = {
   messagingSenderId: env.VITE_FIREBASE_MESSAGING_SENDER_ID,
   appId: env.VITE_FIREBASE_APP_ID
 }
-export const DEMO = !cfg.apiKey || !cfg.projectId
+export const CF = env.VITE_BACKEND === 'cf'
+export const DEMO = !CF && (!cfg.apiKey || !cfg.projectId)
 
 const clone = o => JSON.parse(JSON.stringify(o))
 const rid = () => Math.random().toString(36).slice(2, 10)
@@ -98,5 +99,95 @@ function firebaseBackend() {
   }
 }
 
-export const backend = DEMO ? localBackend() : firebaseBackend()
+
+/* ---------------- Cloudflare Worker + D1 ---------------- */
+function cloudflareBackend() {
+  const API = (env.VITE_API_URL || '') + '/api'
+  const token = () => {
+    let t = null
+    try { t = localStorage.getItem('nv-token') } catch { /* sem storage */ }
+    if (!t) {
+      t = Array.from(crypto.getRandomValues(new Uint8Array(24)), b => b.toString(16).padStart(2, '0')).join('')
+      try { localStorage.setItem('nv-token', t) } catch { /* sem storage */ }
+    }
+    return t
+  }
+  const call = async (path, opt = {}) => {
+    const r = await fetch(API + path, { ...opt, headers: { 'content-type': 'application/json', 'x-token': token() } })
+    let b = {}; try { b = await r.json() } catch { /* vazio */ }
+    return { status: r.status, body: b }
+  }
+  const cache = {}, subs = {}, timers = {}
+  const emit = code => (subs[code] || []).forEach(cb => cb(cache[code] ? clone(cache[code].data) : null))
+  async function pull(code) {
+    const c = cache[code]
+    const r = await call(`/ev/${code}${c ? `?since=${c.version}` : ''}`)
+    if (r.status === 404) { if (cache[code] !== null) { cache[code] = null; emit(code) } return }
+    if (r.status !== 200 || r.body.same) return
+    cache[code] = { version: r.body.version, data: r.body.data }; emit(code)
+  }
+  // Atualiza mais rápido durante o leilão e o bingo; pausa quando o app está em segundo plano
+  const every = code => {
+    const d = cache[code]?.data
+    if (typeof document !== 'undefined' && document.hidden) return 20000
+    if (d?.auc?.live || (d?.bingo?.drawn?.length && !d.bingo.winner)) return 1500
+    return 4000
+  }
+  function loop(code) {
+    clearTimeout(timers[code])
+    timers[code] = setTimeout(async () => { try { await pull(code) } catch { /* offline */ } if (subs[code]?.length) loop(code) }, every(code))
+  }
+  if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) Object.keys(subs).forEach(c => { if (subs[c].length) { pull(c).catch(() => {}); loop(c) } })
+  })
+  let myUid = null
+  return {
+    demo: false,
+    async uid() { if (!myUid) { const r = await call('/me'); if (r.status !== 200) throw new Error('uid'); myUid = r.body.uid } return myUid },
+    async exists(code) {
+      const r = await call(`/ev/${code}`)
+      if (r.status === 200) { cache[code] = { version: r.body.version, data: r.body.data }; return true }
+      if (r.status === 404) return false
+      throw new Error('exists ' + r.status)
+    },
+    async create(ev) {
+      const r = await call('/ev', { method: 'POST', body: JSON.stringify({ data: ev }) })
+      if (r.status === 200) { cache[ev.code] = { version: r.body.version, data: r.body.data }; emit(ev.code); return }
+      if (r.status === 409) return // alguém criou ao mesmo tempo: segue com o que existe
+      throw new Error('create ' + r.status)
+    },
+    subscribe(code, cb) {
+      (subs[code] ||= []).push(cb)
+      if (cache[code] !== undefined) setTimeout(() => cb(cache[code] ? clone(cache[code].data) : null), 0)
+      pull(code).catch(() => {}).finally(() => loop(code))
+      return () => { subs[code] = subs[code].filter(f => f !== cb); if (!subs[code].length) clearTimeout(timers[code]) }
+    },
+    async mutate(code, fn) {
+      for (let i = 0; i < 6; i++) {
+        if (!cache[code]) await pull(code)
+        const c = cache[code]; if (!c) return
+        const d = clone(c.data); fn(d)
+        const r = await call(`/ev/${code}`, { method: 'PUT', body: JSON.stringify({ data: d, version: c.version }) })
+        if (r.status === 200) { cache[code] = { version: r.body.version, data: d }; emit(code); return }
+        if (r.status === 409) { cache[code] = { version: r.body.version, data: r.body.data }; continue }
+        throw new Error('save ' + r.status)
+      }
+      throw new Error('conflict')
+    },
+    async setSecrets(code, map) {
+      const r = await call(`/ev/${code}/secrets`, { method: 'POST', body: JSON.stringify({ map }) })
+      if (r.status !== 200) throw new Error('secrets ' + r.status)
+    },
+    watchSecret(code, pid, cb) {
+      let lastDrawn = null
+      const fetchIt = () => call(`/ev/${code}/secret/${pid}`).then(r => cb(r.status === 200 ? r.body.to : null)).catch(() => cb(null))
+      return this.subscribe(code, d => {
+        const drawn = !!d?.secret?.drawn
+        if (drawn !== lastDrawn) { lastDrawn = drawn; if (drawn) fetchIt(); else cb(null) }
+      })
+    }
+  }
+}
+
+export const backend = CF ? cloudflareBackend() : DEMO ? localBackend() : firebaseBackend()
 export { rid }

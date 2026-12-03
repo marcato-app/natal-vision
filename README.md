@@ -1,5 +1,7 @@
 # Natal Vision
 
+> **Link do Natal da casa:** roda no Cloudflare (Worker `natal-vision` + banco D1 `natal-db`, tabelas `nv_events` e `nv_secrets`). Cada envio para `main` publica sozinho pelo workflow *Publicar no Cloudflare*. A lista da família fica em `src/casa.js`.
+
 App de organização do Natal: amigo secreto, presença, pratos, programação, vaquinha, brincadeiras, bingo, leilão de mentirinha e ranking.
 Um código só para **site**, **iPhone** e **Android** (React + Vite + Firebase + Capacitor), monetizado com anúncios.
 
