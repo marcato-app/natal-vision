@@ -12,7 +12,9 @@ service cloud.firestore {
 
       // Resultado do amigo secreto: cada pessoa só lê o próprio; só quem organizou grava
       match /secret/{pid} {
-        allow read: if request.auth != null && request.auth.uid == pid;
+        // pid = id da pessoa; "claims" liga cada pessoa ao celular (login anônimo) dela
+        allow read: if request.auth != null && (request.auth.uid == pid
+          || get(/databases/$(database)/documents/events/$(code)).data.get('claims', {}).get(pid, '') == request.auth.uid);
         allow write: if request.auth != null
           && get(/databases/$(database)/documents/events/$(code)).data.owner == request.auth.uid;
       }

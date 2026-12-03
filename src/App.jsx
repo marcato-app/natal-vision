@@ -4,6 +4,7 @@ import { newEvent, demoEvent, newCode, fmt, COLORS } from './lib'
 import { NATIVE, ADSENSE, loadAdsense, showBanner, showInterstitial, scheduleCountdown, notifyNow, askPermission } from './native'
 import { Icon } from './icons'
 import * as Screens from './screens'
+import { HOME, HOME_CODE, homeEvent } from './casa'
 
 export const Ctx = createContext(null)
 export const useApp = () => useContext(Ctx)
@@ -35,11 +36,13 @@ const Trees = () => (
   </svg>
 )
 
-export function Header({ title, back = true, children }) {
+const PHOTO_BG = { backgroundImage: `linear-gradient(180deg, rgba(10,58,36,.55), rgba(10,58,36,.92)), url(${import.meta.env.BASE_URL}casa.jpg)` }
+
+export function Header({ title, back = true, photo = false, children }) {
   const { go, me, openWho } = useApp()
   return (
-    <header className="top">
-      <Trees />
+    <header className={'top' + (photo ? ' photo' : '')} style={photo ? PHOTO_BG : undefined}>
+      {!photo && <Trees />}
       <div className="bar">
         {back && <button className="back" onClick={() => go('hub')} aria-label="Voltar ao início">‹</button>}
         <h1>{title}</h1>
@@ -94,6 +97,7 @@ function Entry({ onEnter }) {
     const uid = await backend.uid()
     await backend.mutate(code, d => {
       if (!d.people.some(p => p.id === uid)) d.people.push({ id: uid, name, rsvp: 'sim', guests: 0, diet: [], group: 'Adultos' })
+      d.claims = { ...(d.claims || {}), [uid]: uid }
     })
     onEnter(code, uid)
   })
@@ -183,7 +187,7 @@ function Hub() {
     </>
   )
   return <>
-    <Header title={E.name} back={false}>
+    <Header title={E.name} back={false} photo={!!E.home}>
       <div className="sub">Faltam para a ceia · {E.place}</div>
       <Countdown date={E.date} />
     </Header>
@@ -214,6 +218,82 @@ function Hub() {
   </>
 }
 
+/* ---------- Modo casa: escolher o próprio nome ---------- */
+function HomePicker({ onEnter }) {
+  const [E, setE] = useState(undefined)
+  const [uid, setUid] = useState(null)
+  const [err, setErr] = useState('')
+  const [ask, setAsk] = useState(null)
+  const [novo, setNovo] = useState('')
+  useEffect(() => {
+    let un = () => {}, alive = true
+    ;(async () => {
+      try {
+        const u = await backend.uid(); if (!alive) return; setUid(u)
+        if (!(await backend.exists(HOME_CODE))) await backend.create(homeEvent(u))
+        if (alive) un = backend.subscribe(HOME_CODE, setE)
+      } catch (e) { console.error(e); setErr('Não consegui conectar. Confira a internet e abra o link de novo.') }
+    })()
+    return () => { alive = false; un() }
+  }, [])
+  const claim = async id => {
+    await backend.mutate(HOME_CODE, d => { d.claims = { ...(d.claims || {}), [id]: uid } })
+    onEnter(HOME_CODE, id)
+  }
+  const pick = p => { const c = E.claims?.[p.id]; if (c && c !== uid) setAsk(p); else claim(p.id) }
+  const add = async () => {
+    const n = novo.trim(); if (!n) return
+    const id = 'p' + Math.random().toString(36).slice(2, 8)
+    await backend.mutate(HOME_CODE, d => {
+      d.people.push({ id, name: n, rsvp: 'sim', guests: 0, diet: [], group: 'Adultos' })
+      d.claims = { ...(d.claims || {}), [id]: uid }
+    })
+    onEnter(HOME_CODE, id)
+  }
+  return (
+    <div className="app">
+      <div className="top photo" style={{ ...PHOTO_BG, paddingBottom: 34 }}>
+        <div className="hero-in">
+          <span className="ic hero-ic"><Icon n="gift" /></span>
+          <h2>{E?.name || 'Natal em Família'}</h2>
+          <p>Amigo secreto, pratos, vaquinha, leilão e bingo da nossa ceia.</p>
+        </div>
+      </div>
+      <main className="main">
+        {err && <div className="card warn"><b>{err}</b></div>}
+        {!E && !err && <div className="center" style={{ padding: 30 }}><div className="spinner" style={{ margin: '0 auto' }} /></div>}
+        {E && <>
+          <div className="card">
+            <h3>Quem é você?</h3>
+            <p className="mute m0">Toque no seu nome. Só precisa fazer isso uma vez neste celular.</p>
+            <div className="names">
+              {E.people.map((p, i) => {
+                const other = E.claims?.[p.id] && E.claims[p.id] !== uid
+                return <button key={p.id} className="name" onClick={() => pick(p)}>
+                  <span className="av" style={{ background: COLORS[i % COLORS.length], width: 40, height: 40 }}>{p.name.trim()[0]?.toUpperCase()}</span>
+                  <span className="grow left"><b>{p.name}</b>{other && <small className="mute block">Já entrou em outro celular</small>}</span>
+                </button>
+              })}
+            </div>
+          </div>
+          <div className="card">
+            <h3>Não está na lista?</h3>
+            <div className="row"><input value={novo} onChange={e => setNovo(e.target.value)} placeholder="Seu nome" aria-label="Seu nome" />
+              <button className="btn g" onClick={add}>Entrar</button></div>
+          </div>
+        </>}
+      </main>
+      {ask && <div className="modal" onClick={e => e.target === e.currentTarget && setAsk(null)}>
+        <div className="sheet" role="dialog" aria-modal="true">
+          <h3>Você é {ask.name}?</h3>
+          <p className="mute">Esse nome já foi escolhido em outro celular. Se for você mesmo (trocou de celular, por exemplo), pode continuar.</p>
+          <div className="row mt"><button className="btn o grow" onClick={() => setAsk(null)}>Não sou</button>
+            <button className="btn grow" onClick={() => { const id = ask.id; setAsk(null); claim(id) }}>Sou eu</button></div>
+        </div></div>}
+    </div>
+  )
+}
+
 /* ---------- App ---------- */
 export default function App() {
   const [session, setSession] = useState(() => store.get('nv-session', null))
@@ -223,6 +303,8 @@ export default function App() {
   const [t, setT] = useState(null)
   const [notif, setNotifState] = useState(() => store.get('nv-notif', DEFAULT_NOTIF))
   const prev = useRef(null); const tt = useRef(null)
+  const [uid, setUid] = useState(null)
+  useEffect(() => { backend.uid().then(setUid).catch(() => {}) }, [])
 
   const toast = useCallback((title, body) => { setT({ title, body }); clearTimeout(tt.current); tt.current = setTimeout(() => setT(null), 3200) }, [])
   const setNotif = n => { setNotifState(n); store.set('nv-notif', n) }
@@ -284,7 +366,7 @@ export default function App() {
   }
   const leave = () => { setModal(null); setSession(null); store.set('nv-session', null); prev.current = null }
 
-  if (!session) return <Entry onEnter={enter} />
+  if (!session) return HOME ? <HomePicker onEnter={enter} /> : <Entry onEnter={enter} />
   if (E === undefined) return <div className="app center-screen"><div className="spinner" /></div>
   if (E === null) return (
     <div className="app center-screen"><div className="card" style={{ margin: 20 }}>
@@ -307,11 +389,12 @@ export default function App() {
           <li key={p.id}><button className="li-btn" onClick={() => { const s = { ...session, meId: p.id }; setSession(s); store.set('nv-session', s); closeModal() }}>
             <Avatar id={p.id} /><span className="grow left">{p.name}</span>{p.id === meId && <span className="pill ok">Agora</span>}</button></li>
         ))}</ul>
-      </> : <p className="mute">Código do evento: <b>{E.code}</b></p>}
-      <button className="btn o w mt" onClick={leave}>Sair do evento</button>
+      </> : HOME ? <p className="mute">{E.owner === uid ? 'Você é quem organiza este Natal.' : 'Não é você? Toque em trocar de pessoa.'}</p>
+        : <p className="mute">Código do evento: <b>{E.code}</b></p>}
+      <button className="btn o w mt" onClick={leave}>{HOME ? 'Trocar de pessoa' : 'Sair do evento'}</button>
     </>
   )
-  const ctx = { E, me, meId, isOwner: E.owner === meId || DEMO, act, go, view, toast, openModal, closeModal, openWho, notif, setNotif }
+  const ctx = { E, me, meId, isOwner: DEMO || (!!uid && E.owner === uid), act, go, view, toast, openModal, closeModal, openWho, notif, setNotif }
   const V = { hub: Hub, ...Screens.VIEWS }[view] || Hub
 
   return (

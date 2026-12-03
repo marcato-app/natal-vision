@@ -19,6 +19,7 @@ export function newEvent({ code, name, date, place, owner, ownerName }) {
   return {
     code, name, date, place, owner, createdAt: Date.now(),
     people: [person(owner, ownerName)],
+    claims: { [owner]: owner },
     secret: { drawn: false, limit: 100, exclusions: [], wishes: {}, seen: {} },
     dishes: [],
     sched: [
