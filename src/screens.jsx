@@ -8,6 +8,7 @@ import {
 import { NATIVE, ADSENSE, showRewarded, askPermission, notifyNow } from './native'
 import { Icon } from './icons'
 import { HOME, ALBUM_2025, foto } from './casa'
+import { zipSync } from 'fflate'
 
 function Screen({ title, sub, children }) {
   const embedded = useContext(EmbedCtx)
@@ -146,7 +147,9 @@ function Pratos() {
   const votes = m => m.votes || []
   const voters = new Set(menu.flatMap(votes)).size
   const mine = menu.filter(m => votes(m).includes(meId)).length
-  const top = [...menu].filter(m => votes(m).length).sort((a, b) => votes(b).length - votes(a).length).slice(0, 5)
+  const top = [...menu].filter(m => votes(m).length && !m.ok).sort((a, b) => votes(b).length - votes(a).length).slice(0, 5)
+  const confirmed = menu.filter(m => m.ok)
+  const toggleOk = id => act(d => { const m = (d.menu || []).find(x => x.id === id); if (m) m.ok = !m.ok })
   const max = Math.max(1, ...menu.map(m => votes(m).length))
   const diets = {}
   E.people.filter(p => p.rsvp !== 'nao').forEach(p => (p.diet || []).forEach(d => (diets[d] ||= []).push(p.name)))
@@ -167,6 +170,9 @@ function Pratos() {
         <div className="grow"><b>Vote no que você quer na ceia</b>
           <span className="block sm mute">{mine ? `Você votou em ${mine} ${mine === 1 ? 'opção' : 'opções'}` : 'Toque em "Quero" nas opções que você quer'} · {voters} {voters === 1 ? 'pessoa votou' : 'pessoas votaram'}</span></div>
       </div>
+      {confirmed.length > 0 && <div className="card confirmed"><h3 className="card-t">Já confirmado na ceia</h3>
+        <div className="chips">{confirmed.map(m => <span key={m.id} className="chip on"><Icon n="check" />{m.name}</span>)}</div>
+        <p className="sm mute m0 mt">Continue votando nas outras opções: os mais votados entram também.</p></div>}
       {top.length > 0 && <div className="card"><h3 className="card-t">Mais votados</h3>
         {top.map((m, i) => <div key={m.id} className="rank-row"><span className="pos">{i + 1}º</span>
           <div className="grow"><div className="row nowrap-row"><span className="grow fw6">{m.name}</span><b className="num">{votes(m).length}</b></div>
@@ -180,8 +186,9 @@ function Pratos() {
           <ul className="list">{items.map(m => {
             const on = votes(m).includes(meId)
             return <li key={m.id}>
-              <div className="grow"><b className="fw6">{m.name}</b>
+              <div className="grow"><b className="fw6">{m.name}</b>{m.ok && <span className="pill ok" style={{ marginLeft: 6 }}>Vai ter</span>}
                 <div className="voters">{votes(m).length ? <>{votes(m).slice(0, 5).map(v => <Avatar key={v} id={v} size={22} />)}<span className="sm mute">{votes(m).length} {votes(m).length === 1 ? 'voto' : 'votos'}</span></> : <span className="sm mute">Sem votos ainda</span>}</div></div>
+              {isOwner && <button className={'icon-btn sm' + (m.ok ? ' ok-on' : '')} aria-label={(m.ok ? 'Desmarcar ' : 'Confirmar ') + m.name} aria-pressed={!!m.ok} onClick={() => toggleOk(m.id)}><Icon n="check" /></button>}
               {isOwner && <button className="icon-btn sm" aria-label={'Remover ' + m.name} onClick={() => openModal(<Confirm text={`Tirar ${m.name} do cardápio?`} sub="Os votos dessa opção somem." ok="Tirar" onOk={() => act(d => { d.menu = (d.menu || []).filter(x => x.id !== m.id) })} />)}><Icon n="trash" /></button>}
               <button className={'vote' + (on ? ' on' : '')} aria-pressed={on} onClick={() => toggle(m.id)}>{on ? <><Icon n="check" />Votei</> : 'Quero'}</button>
             </li>
@@ -531,12 +538,50 @@ async function compress(file) {
   }
   return out
 }
+
+/* ---------- Modo TV: apresentação das fotos ---------- */
+function ModoTV({ items, onClose, title }) {
+  const [i, setI] = useState(0)
+  const [paused, setPaused] = useState(false)
+  const ref = useRef(null)
+  useEffect(() => { if (paused || items.length < 2) return; const t = setTimeout(() => setI(x => (x + 1) % items.length), 6000); return () => clearTimeout(t) }, [i, paused, items.length])
+  useEffect(() => { try { ref.current?.requestFullscreen?.() } catch { /* sem tela cheia */ } return () => { try { document.fullscreenElement && document.exitFullscreen() } catch { /* ok */ } } }, [])
+  const cur = items[i % Math.max(items.length, 1)]
+  return <div className="tv" ref={ref} onClick={() => setPaused(p => !p)}>
+    {items.map((it, k) => <img key={it.key} src={it.src} alt="" className={'tv-img' + (k === i ? ' on' : '')} style={{ animationDuration: '7s' }} />)}
+    <div className="tv-shade" />
+    <div className="tv-cap"><b>{title}</b>{cur?.caption && <span>{cur.caption}</span>}</div>
+    {paused && <span className="tv-pause">Pausado · toque para continuar</span>}
+    <button className="lb-x" onClick={e => { e.stopPropagation(); onClose() }} aria-label="Sair do modo TV">✕</button>
+  </div>
+}
+
+async function exportZip(E, list) {
+  const files = {}
+  const safe = s => (s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-zA-Z0-9]+/g, '-').replace(/^-|-$/g, '').toLowerCase()
+  for (const [k, p] of list.entries()) {
+    const r = await fetch(backend.photoUrl(p.id)); if (!r.ok) continue
+    const buf = new Uint8Array(await r.arrayBuffer())
+    files[`natal-2026/${String(k + 1).padStart(3, '0')}-${safe(nameOf(E, p.by_pid)) || 'foto'}.jpg`] = [buf, { level: 0 }]
+  }
+  for (const a of ALBUM_2025) {
+    const r = await fetch(foto(a.f)); if (r.ok) files[`natal-2025/${a.f}.jpg`] = [new Uint8Array(await r.arrayBuffer()), { level: 0 }]
+  }
+  const blob = new Blob([zipSync(files)], { type: 'application/zip' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a'); a.href = url; a.download = 'fotos-natal-em-familia.zip'; document.body.appendChild(a); a.click(); a.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 60000)
+  return Object.keys(files).length
+}
+
 function Fotos() {
   const { E, meId, uid, isOwner, act, toast } = useApp()
   const [tab, setTab] = useState(E.home ? '2025' : '2026')
   const [list, setList] = useState([])
   const [busy, setBusy] = useState(0)
   const [open, setOpen] = useState(-1)
+  const [tv, setTv] = useState(false)
+  const [exporting, setExporting] = useState(false)
   const fileRef = useRef(null)
   useEffect(() => { backend.listPhotos?.(E.code).then(setList).catch(() => {}) }, [E.photosRev, E.code])
   const items = tab === '2025'
@@ -559,7 +604,18 @@ function Fotos() {
     await act(d => { d.photosRev = (d.photosRev || 0) + 1 })
   }
   const cur = items[open]
+  const allTv = [...list.map(p => ({ key: p.id, src: backend.photoUrl(p.id), caption: p.by_pid ? 'Foto de ' + nameOf(E, p.by_pid) : '' })).reverse(),
+    ...(E.home ? ALBUM_2025.map(a => ({ key: a.f, src: foto(a.f), caption: 'Natal 2025 · ' + a.c })) : [])]
   return <Screen title="Mural de fotos">
+    <div className="row mb">
+      <button className="btn ghost grow" disabled={!allTv.length} onClick={() => setTv(true)}><Icon n="play" />Modo TV</button>
+      {isOwner && <button className="btn ghost grow" disabled={exporting} onClick={async () => {
+        setExporting(true)
+        try { const n = await exportZip(E, list); toast('Fotos exportadas', `${n} fotos no arquivo .zip`) } catch (e) { console.error(e); toast('Não deu para exportar', 'Tente de novo no computador') }
+        setExporting(false)
+      }}>{exporting ? 'Preparando…' : 'Baixar todas'}</button>}
+    </div>
+    {tv && <ModoTV items={allTv} title={E.name} onClose={() => setTv(false)} />}
     {E.home && <div className="seg2"><button className={tab === '2025' ? 'on' : ''} onClick={() => setTab('2025')}>Natal 2025</button><button className={tab === '2026' ? 'on' : ''} onClick={() => setTab('2026')}>Natal 2026</button></div>}
     {tab === '2026' && <div className="card upload">
       <div className="grow"><b>Mande as fotos da noite</b><span className="block sm mute">Elas aparecem para toda a família</span></div>
