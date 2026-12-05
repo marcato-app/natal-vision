@@ -5,7 +5,8 @@
   "compatibility_date": "2025-09-01",
   "workers_dev": true,
   "routes": [
-    { "pattern": "natalgabriel.marcatoapp.com.br", "custom_domain": true }
+    { "pattern": "natalgabriel.marcatoapp.com.br", "custom_domain": true },
+    { "pattern": "natalgabriel.marcatoapp.com.br/*", "zone_name": "marcatoapp.com.br" }
   ],
   "assets": {
     "directory": "./dist",
