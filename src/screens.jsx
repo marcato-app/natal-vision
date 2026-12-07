@@ -9,6 +9,7 @@ import { NATIVE, ADSENSE, showRewarded, askPermission, notifyNow } from './nativ
 import { Icon } from './icons'
 import { HOME, ALBUM_2025, foto } from './casa'
 import { zipSync } from 'fflate'
+import ModoTV from './tv'
 
 function Screen({ title, sub, children }) {
   const embedded = useContext(EmbedCtx)
@@ -512,11 +513,12 @@ function Diversao() {
     ['leilao', 'Leilão', E.auc.live ? 'Ao vivo agora!' : `${fmt(E.auc.start)} de mentirinha pra cada um`, 'hammer', 'var(--red)', !!E.auc.live],
     ['bingo', 'Bingo', E.bingo.drawn.length ? `${E.bingo.drawn.length} bolas sorteadas` : 'Cartela pronta no seu celular', 'grid', '#c4632c'],
     ['jogos', 'Brincadeiras', 'Roleta do desafio, mímica e quiz', 'game', '#6b3fa0'],
+    ['playlist', 'Playlist de Natal', E.playlist ? 'Toque para abrir e tocar' : 'Músicas para a noite toda', 'play', '#2f7d5b'],
     ['ranking', 'Ranking', lead ? `${nameOf(E, lead[0])} lidera com ${lead[1]} pts` : 'Ninguém pontuou ainda', 'trophy', 'var(--gold)']
   ]
   return <Screen title="Diversão" sub="Para a noite de Natal">
     <div className="fun">{C.map(([v, t, d, ic, col, live]) => (
-      <button key={v} className={'fun-card' + (live ? ' live' : '')} onClick={() => go(v)}>
+      <button key={v} className={'fun-card' + (live ? ' live' : '')} onClick={() => v === 'playlist' ? window.open(E.playlist || 'https://open.spotify.com/search/natal', '_blank') : go(v)}>
         <span className="ic lg" style={{ background: col }}><Icon n={ic} /></span>
         <b>{t}</b><span className="sm">{d}</span>
       </button>))}
@@ -537,23 +539,6 @@ async function compress(file) {
     max -= 250; q -= 0.1
   }
   return out
-}
-
-/* ---------- Modo TV: apresentação das fotos ---------- */
-function ModoTV({ items, onClose, title }) {
-  const [i, setI] = useState(0)
-  const [paused, setPaused] = useState(false)
-  const ref = useRef(null)
-  useEffect(() => { if (paused || items.length < 2) return; const t = setTimeout(() => setI(x => (x + 1) % items.length), 6000); return () => clearTimeout(t) }, [i, paused, items.length])
-  useEffect(() => { try { ref.current?.requestFullscreen?.() } catch { /* sem tela cheia */ } return () => { try { document.fullscreenElement && document.exitFullscreen() } catch { /* ok */ } } }, [])
-  const cur = items[i % Math.max(items.length, 1)]
-  return <div className="tv" ref={ref} onClick={() => setPaused(p => !p)}>
-    {items.map((it, k) => <img key={it.key} src={it.src} alt="" className={'tv-img' + (k === i ? ' on' : '')} style={{ animationDuration: '7s' }} />)}
-    <div className="tv-shade" />
-    <div className="tv-cap"><b>{title}</b>{cur?.caption && <span>{cur.caption}</span>}</div>
-    {paused && <span className="tv-pause">Pausado · toque para continuar</span>}
-    <button className="lb-x" onClick={e => { e.stopPropagation(); onClose() }} aria-label="Sair do modo TV">✕</button>
-  </div>
 }
 
 async function exportZip(E, list) {
@@ -608,14 +593,14 @@ function Fotos() {
     ...(E.home ? ALBUM_2025.map(a => ({ key: a.f, src: foto(a.f), caption: 'Natal 2025 · ' + a.c })) : [])]
   return <Screen title="Mural de fotos">
     <div className="row mb">
-      <button className="btn ghost grow" disabled={!allTv.length} onClick={() => setTv(true)}><Icon n="play" />Modo TV</button>
+      <button className="btn ghost grow" onClick={() => setTv(true)}><Icon n="play" />Modo TV</button>
       {isOwner && <button className="btn ghost grow" disabled={exporting} onClick={async () => {
         setExporting(true)
         try { const n = await exportZip(E, list); toast('Fotos exportadas', `${n} fotos no arquivo .zip`) } catch (e) { console.error(e); toast('Não deu para exportar', 'Tente de novo no computador') }
         setExporting(false)
       }}>{exporting ? 'Preparando…' : 'Baixar todas'}</button>}
     </div>
-    {tv && <ModoTV items={allTv} title={E.name} onClose={() => setTv(false)} />}
+    {tv && <ModoTV items={allTv} title={E.name} date={E.date} playlist={E.playlist} onClose={() => setTv(false)} />}
     {E.home && <div className="seg2"><button className={tab === '2025' ? 'on' : ''} onClick={() => setTab('2025')}>Natal 2025</button><button className={tab === '2026' ? 'on' : ''} onClick={() => setTab('2026')}>Natal 2026</button></div>}
     {tab === '2026' && <div className="card upload">
       <div className="grow"><b>Mande as fotos da noite</b><span className="block sm mute">Elas aparecem para toda a família</span></div>
@@ -648,6 +633,7 @@ function Admin() {
   const [f, setF] = useState({ name: E.name, date: E.date, place: E.place })
   const [novo, setNovo] = useState('')
   const [edit, setEdit] = useState(null)
+  const [pl, setPl] = useState(E.playlist || '')
   if (!isOwner) return <Screen title="Administrador">
     <div className="card">
       <h3 className="card-t">Entrar como administrador</h3>
@@ -688,6 +674,12 @@ function Admin() {
       <label htmlFor="ad">Data e hora da ceia</label><input id="ad" type="datetime-local" value={f.date} onChange={e => setF({ ...f, date: e.target.value })} />
       <label htmlFor="ap">Local</label><input id="ap" value={f.place} onChange={e => setF({ ...f, place: e.target.value })} />
       <button className="btn w mt" onClick={() => { act(d => { d.name = f.name.trim() || d.name; d.date = f.date || d.date; d.place = f.place.trim() || d.place }); toast('Salvo', 'Todo mundo já vê a mudança') }}>Salvar</button>
+    </div>
+    <div className="card">
+      <h3 className="card-t">Playlist de Natal</h3>
+      <p className="mute m0">Cole o link da playlist (Spotify, YouTube ou Deezer). Ela aparece no Modo TV e em Diversão.</p>
+      <div className="row mt"><input value={pl} onChange={e => setPl(e.target.value)} placeholder="https://open.spotify.com/playlist/…" aria-label="Link da playlist" />
+        <button className="btn" onClick={() => { const v = pl.trim(); if (v && !/^https:\/\//.test(v)) return toast('Link inválido', 'Cole o link completo, começando com https://'); act(d => { d.playlist = v }); toast('Playlist salva', 'Já aparece no Modo TV') }}>Salvar</button></div>
     </div>
     {!DEMO && <div className="card">
       <h3 className="card-t">PIN do administrador</h3>
