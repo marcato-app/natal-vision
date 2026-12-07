@@ -4,6 +4,7 @@ import { newEvent, demoEvent, newCode, fmt, COLORS, schedKey } from './lib'
 import { NATIVE, ADSENSE, loadAdsense, showBanner, showInterstitial, scheduleCountdown, notifyNow, askPermission } from './native'
 import { Icon } from './icons'
 import * as Screens from './screens'
+import ModoTV from './tv'
 import { HOME, HOME_CODE, homeEvent, ALBUM_2025, foto } from './casa'
 
 export const Ctx = createContext(null)
@@ -323,8 +324,28 @@ function HeroMe() {
   return <button className="me-btn glass" onClick={openWho} aria-label="Sua conta">{me?.name?.trim()[0]?.toUpperCase() || '?'}</button>
 }
 
+/* ---------- Tela da TV (endereço /#tv): só o mural, sem escolher nome ---------- */
+function TVStandalone() {
+  const [E, setE] = useState(undefined)
+  const [list, setList] = useState([])
+  const code = HOME ? HOME_CODE : store.get('nv-session', null)?.code
+  useEffect(() => { if (!code) { setE(null); return } return backend.subscribe(code, setE) }, [code])
+  useEffect(() => {
+    if (!E) return
+    const load = () => backend.listPhotos?.(E.code).then(setList).catch(() => {})
+    load(); const t = setInterval(load, 60000); return () => clearInterval(t)
+  }, [E?.photosRev, E?.code])
+  if (E === undefined) return <div className="app center-screen"><div className="spinner" /></div>
+  if (!E) return <div className="app center-screen"><p className="mute">Abra o site no celular primeiro e entre no evento.</p></div>
+  const items = [...list.map(p => ({ key: p.id, src: backend.photoUrl(p.id), caption: p.by_pid ? 'Foto de ' + nameOf(E, p.by_pid) : '' })).reverse(),
+    ...(E.home ? ALBUM_2025.map(a => ({ key: a.f, src: foto(a.f), caption: 'Natal 2025 · ' + a.c })) : [])]
+  return <ModoTV items={items} title={E.name} date={E.date} sched={E.sched} playlist={E.playlist} onClose={() => { location.hash = ''; location.reload() }} />
+}
+const isTV = () => typeof location !== 'undefined' && (location.hash === '#tv' || location.pathname.replace(/\/$/, '').endsWith('/tv'))
+export default function Root() { return isTV() ? <TVStandalone /> : <App /> }
+
 /* ---------- App ---------- */
-export default function App() {
+function App() {
   const [session, setSession] = useState(() => store.get('nv-session', null))
   const [E, setE] = useState(undefined)
   const [view, setView] = useState('hub')

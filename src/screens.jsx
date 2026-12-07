@@ -600,7 +600,7 @@ function Fotos() {
         setExporting(false)
       }}>{exporting ? 'Preparando…' : 'Baixar todas'}</button>}
     </div>
-    {tv && <ModoTV items={allTv} title={E.name} date={E.date} playlist={E.playlist} onClose={() => setTv(false)} />}
+    {tv && <ModoTV items={allTv} title={E.name} date={E.date} sched={E.sched} playlist={E.playlist} onClose={() => setTv(false)} />}
     {E.home && <div className="seg2"><button className={tab === '2025' ? 'on' : ''} onClick={() => setTab('2025')}>Natal 2025</button><button className={tab === '2026' ? 'on' : ''} onClick={() => setTab('2026')}>Natal 2026</button></div>}
     {tab === '2026' && <div className="card upload">
       <div className="grow"><b>Mande as fotos da noite</b><span className="block sm mute">Elas aparecem para toda a família</span></div>
