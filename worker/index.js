@@ -162,6 +162,43 @@ export default {
         return json({ to: s ? s.to_pid : null })
       }
 
+      // Prêmios do Ano: votação secreta (votos ficam fora do JSON público)
+      if (sub === 'votes') {
+        await DB.prepare('CREATE TABLE IF NOT EXISTS nv_votes (code TEXT, cat TEXT, voter TEXT, target TEXT, updated_at INTEGER, PRIMARY KEY (code, cat, voter))').run()
+        const data = JSON.parse(row.data)
+        const claims = data.claims || {}
+        const myPid = Object.keys(claims).find(k => claims[k] === uid) || null
+        const aw = data.awards || {}
+        const isOwner = row.owner === uid
+        // votar / trocar voto
+        if (req.method === 'PUT') {
+          if (!myPid) return json({ error: 'claim' }, 403)
+          if (!aw.open) return json({ error: 'closed' }, 403)
+          const { cat, target } = await body(req)
+          if (!cat || !target || !(data.people || []).some(p => p.id === target)) return json({ error: 'bad' }, 400)
+          await DB.prepare('INSERT INTO nv_votes (code, cat, voter, target, updated_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(code, cat, voter) DO UPDATE SET target = excluded.target, updated_at = excluded.updated_at')
+            .bind(code, String(cat), myPid, String(target), Date.now()).run()
+          return json({ ok: true })
+        }
+        if (req.method === 'GET') {
+          const rs = await DB.prepare('SELECT cat, voter, target FROM nv_votes WHERE code = ?').bind(code).all()
+          const all = rs.results || []
+          const mine = {}
+          for (const v of all) if (v.voter === myPid) mine[v.cat] = v.target
+          const voters = new Set(all.map(v => v.voter)).size
+          // resultados: só das categorias já reveladas (dono vê tudo com ?all=1)
+          const shown = new Set(aw.shown || [])
+          const seeAll = isOwner && url.searchParams.get('all') === '1'
+          const results = {}
+          for (const v of all) {
+            if (!seeAll && !shown.has(v.cat)) continue
+            results[v.cat] = results[v.cat] || {}
+            results[v.cat][v.target] = (results[v.cat][v.target] || 0) + 1
+          }
+          return json({ me: myPid, mine, voters, results })
+        }
+      }
+
       return json({ error: 'not_found' }, 404)
     } catch (e) {
       return json({ error: 'server', detail: String(e) }, 500)

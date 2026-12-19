@@ -491,6 +491,82 @@ function Ranking() {
 }
 
 
+/* ================= Prêmios do Ano (votação secreta) ================= */
+export const PREMIOS = [
+  ['atrasado', 'Mais atrasado do ano', 'Quem sempre chega depois de todo mundo'],
+  ['audio', 'Rei ou rainha do áudio', 'Os áudios mais longos do grupo'],
+  ['sumido', 'Mais sumido do ano', 'Quem menos apareceu nos encontros'],
+  ['cozinheiro', 'Melhor cozinheiro(a)', 'A comida mais elogiada da família'],
+  ['dorminhoco', 'Mais dorminhoco(a)', 'Dorme em qualquer lugar, a qualquer hora'],
+  ['estressado', 'Mais estressado(a)', 'Fica nervoso por qualquer coisinha'],
+  ['fofoqueiro', 'Fofoqueiro(a) oficial', 'Sabe de tudo antes de todo mundo'],
+  ['look', 'Melhor look da noite', 'Quem mais caprichou na roupa do Natal'],
+  ['desastrado', 'Mais desastrado(a)', 'Quem mais derruba, quebra ou tropeça'],
+  ['conquista', 'Conquista do ano', 'A maior vitória de 2026']
+]
+function VotePick({ cat, title, current, onPick }) {
+  const { E, closeModal } = useApp()
+  return <><h3>{title}</h3><p className="mute">Seu voto é secreto. Toque em um nome.</p>
+    <div className="chips mt">{E.people.map(p => (
+      <button key={p.id} className={'chip' + (current === p.id ? ' on' : '')} onClick={() => { onPick(cat, p.id); closeModal() }}>{p.name}</button>))}</div>
+    <button className="btn ghost w mt" onClick={closeModal}>Fechar</button></>
+}
+function Parcial({ data }) {
+  const { E, closeModal } = useApp()
+  return <><h3>Parcial (só você vê)</h3>
+    {PREMIOS.map(([c, t]) => {
+      const r = Object.entries(data.results?.[c] || {}).sort((a, b) => b[1] - a[1])
+      return <div key={c} className="mt"><b>{t}</b><div className="mute sm">{r.length ? r.map(([pid, n]) => `${nameOf(E, pid)} (${n})`).join(' · ') : 'Sem votos ainda'}</div></div>
+    })}
+    <button className="btn w mt" onClick={closeModal}>Fechar</button></>
+}
+function Premios() {
+  const { E, meId, act, isOwner, openModal, toast } = useApp()
+  const aw = E.awards || {}
+  const shown = aw.shown || []
+  const [v, setV] = useState({ mine: {}, voters: 0, results: {} })
+  const load = () => backend.votes ? backend.votes(E.code).then(setV).catch(() => {}) : null
+  useEffect(() => { load(); const t = setInterval(load, 10000); return () => clearInterval(t) }, [E.code, shown.length, aw.open])
+  const vote = async (cat, target) => {
+    setV(x => ({ ...x, mine: { ...x.mine, [cat]: target } }))
+    try { await backend.vote(E.code, cat, target); toast('Voto registrado', 'Ninguém vai saber em quem você votou') }
+    catch (e) { toast('Ops', e.message === 'closed' ? 'A votação está encerrada.' : e.message === 'claim' ? 'Escolha seu nome no início do app antes de votar.' : 'Não salvou. Confira a internet.'); load() }
+  }
+  const done = PREMIOS.filter(([c]) => v.mine[c]).length
+  const next = PREMIOS.find(([c]) => !shown.includes(c))
+  return (
+    <Screen title="Prêmios do Ano" sub="Votação secreta · Natal 2026">
+      <div className="lot center"><div className="o85">Votação secreta</div><div className="big">{done}/{PREMIOS.length}</div>
+        <div className="o85">{done === PREMIOS.length ? 'Você votou em todas! Os vencedores saem na noite de Natal.' : 'categorias votadas por você'}</div></div>
+      <p className="proto">Ninguém vê em quem você votou, nem quem organiza. Dá pra trocar o voto até a revelação. {v.voters > 0 && `${v.voters} ${v.voters === 1 ? 'pessoa já votou' : 'pessoas já votaram'}.`}</p>
+      {!meId && <div className="card"><b>Escolha seu nome primeiro</b><p className="mute sm">Volte ao início e toque em "Quem é você?" para poder votar.</p></div>}
+      {!aw.open && !shown.length && <div className="card"><b>A votação ainda não abriu</b></div>}
+      {PREMIOS.map(([c, t, d], i) => {
+        const rev = shown.includes(c)
+        const r = Object.entries(v.results?.[c] || {}).sort((a, b) => b[1] - a[1])
+        const top = r[0]?.[1] || 0, winners = r.filter(x => x[1] === top && top > 0)
+        return <div key={c} className="card">
+          <div className="row nowrap-row"><span className="pos">{i + 1}</span><div className="grow"><b>{t}</b><div className="mute sm">{d}</div></div></div>
+          {rev ? <div className="mt">
+            <div className="center"><span style={{ display: 'inline-block', width: 26, height: 26, color: 'var(--gold)' }}><Icon n="trophy" /></span>
+              <div className="mute sm">{winners.length > 1 ? 'Empate!' : 'Vencedor(a)'}</div>
+              <div style={{ fontSize: 22, fontWeight: 700 }}>{winners.length ? winners.map(w => nameOf(E, w[0])).join(' e ') : 'Sem votos'}</div>
+              {top > 0 && <div className="mute sm">{top} {top === 1 ? 'voto' : 'votos'}</div>}</div>
+            {r.slice(winners.length, winners.length + 2).map(([pid, n]) => <div key={pid} className="mute sm center">{nameOf(E, pid)} · {n}</div>)}
+          </div> : meId && aw.open && <button className={'btn w mt' + (v.mine[c] ? ' ghost' : '')} onClick={() => openModal(<VotePick cat={c} title={t} current={v.mine[c]} onPick={vote} />)}>
+            {v.mine[c] ? `Seu voto: ${nameOf(E, v.mine[c])} · trocar` : 'Votar'}</button>}
+        </div>
+      })}
+      {isOwner && <div className="card"><h3>Organização</h3>
+        <button className="btn w" onClick={() => act(d => { d.awards = { ...(d.awards || {}), open: !(d.awards || {}).open } })}>{aw.open ? 'Encerrar votação' : 'Abrir votação'}</button>
+        {next && <button className="btn w mt" onClick={() => act(d => { const a = d.awards || {}; d.awards = { ...a, shown: [...(a.shown || []), next[0]] } })}>Revelar: {next[1]}</button>}
+        <button className="btn ghost w mt" onClick={() => backend.votes(E.code, true).then(x => openModal(<Parcial data={x} />)).catch(() => toast('Ops', 'Não carregou'))}>Ver parcial (só você)</button>
+        {shown.length > 0 && <button className="btn ghost w mt" onClick={() => openModal(<Confirm text="Esconder os resultados?" sub="Os votos continuam salvos." ok="Esconder" onOk={() => act(d => { d.awards = { ...(d.awards || {}), shown: [] } })} />)}>Esconder resultados</button>}
+      </div>}
+    </Screen>
+  )
+}
+
 /* ================= Ceia (presença, pratos, programação, vaquinha) ================= */
 function Ceia() {
   const { ceiaTab, setCeiaTab } = useApp()
@@ -514,6 +590,7 @@ function Diversao() {
     ['bingo', 'Bingo', E.bingo.drawn.length ? `${E.bingo.drawn.length} bolas sorteadas` : 'Cartela pronta no seu celular', 'grid', '#c4632c'],
     ['jogos', 'Brincadeiras', 'Roleta do desafio, mímica e quiz', 'game', '#6b3fa0'],
     ['playlist', 'Playlist de Natal', E.playlist ? 'Toque para abrir e tocar' : 'Músicas para a noite toda', 'play', '#2f7d5b'],
+    ['premios', 'Prêmios do Ano', (E.awards || {}).shown?.length ? 'Resultados saindo!' : 'Votação secreta: vote agora', 'trophy', '#8a1426'],
     ['ranking', 'Ranking', lead ? `${nameOf(E, lead[0])} lidera com ${lead[1]} pts` : 'Ninguém pontuou ainda', 'trophy', 'var(--gold)']
   ]
   return <Screen title="Diversão" sub="Para a noite de Natal">
@@ -706,4 +783,4 @@ function Avisos() {
   )
 }
 
-export const VIEWS = { amigo: Amigo, ceia: Ceia, diversao: Diversao, fotos: Fotos, admin: Admin, jogos: Jogos, bingo: Bingo, leilao: Leilao, ranking: Ranking, avisos: Avisos }
+export const VIEWS = { amigo: Amigo, ceia: Ceia, diversao: Diversao, fotos: Fotos, admin: Admin, jogos: Jogos, bingo: Bingo, leilao: Leilao, ranking: Ranking, avisos: Avisos, premios: Premios }

@@ -51,6 +51,21 @@ function localBackend() {
     async uploadPhoto(code, data, caption, by) { const id = 'f' + rid(); this._photos.unshift({ id, by_pid: by, caption, created_at: Date.now(), data }); return id },
     async deletePhoto(code, id) { this._photos = this._photos.filter(p => p.id !== id) },
     async adminPin() { /* demonstração: todo mundo é administrador */ },
+    async votes(code, all) {
+      const v = read('nv-votes-' + code) || {}, d = read('nv-ev-' + code) || {}, aw = d.awards || {}
+      const me = Object.keys(d.claims || {})[0] || null, mine = v[me] || {}
+      const results = {}
+      for (const voter in v) for (const cat in v[voter]) {
+        if (!all && !(aw.shown || []).includes(cat)) continue
+        results[cat] = results[cat] || {}; const t = v[voter][cat]; results[cat][t] = (results[cat][t] || 0) + 1
+      }
+      return { me, mine, voters: Object.keys(v).length, results }
+    },
+    async vote(code, cat, target) {
+      const v = read('nv-votes-' + code) || {}, d = read('nv-ev-' + code) || {}
+      const me = Object.keys(d.claims || {})[0] || 'demo'
+      v[me] = { ...(v[me] || {}), [cat]: target }; write('nv-votes-' + code, v)
+    },
     watchSecret(code, pid, cb) {
       const f = () => cb((read('nv-sec-' + code) || {})[pid] || null); f()
       const un = this.subscribe(code, f); return un
@@ -192,6 +207,15 @@ function cloudflareBackend() {
       return r.body.id
     },
     async deletePhoto(code, id) { await call(`/ev/${code}/photos/${id}`, { method: 'DELETE' }) },
+    async votes(code, all) {
+      const r = await call(`/ev/${code}/votes${all ? '?all=1' : ''}`)
+      if (r.status !== 200) throw new Error(r.body.error || 'votes')
+      return r.body
+    },
+    async vote(code, cat, target) {
+      const r = await call(`/ev/${code}/votes`, { method: 'PUT', body: JSON.stringify({ cat, target }) })
+      if (r.status !== 200) throw new Error(r.body.error || 'vote')
+    },
     async adminPin(code, pin, action) {
       const r = await call(`/ev/${code}/admin`, { method: 'POST', body: JSON.stringify({ pin, action }) })
       if (r.status !== 200) throw new Error(r.body.error || 'admin')

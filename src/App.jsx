@@ -22,7 +22,7 @@ export const TABS = [
   ['hub', 'Início', 'home'], ['ceia', 'Ceia', 'dish'], ['amigo', 'Amigo', 'gift'], ['diversao', 'Diversão', 'game'], ['fotos', 'Fotos', 'photo']
 ]
 const CEIA = ['presenca', 'pratos', 'programa', 'vaquinha']
-const PARENT = { leilao: 'diversao', bingo: 'diversao', jogos: 'diversao', ranking: 'diversao', avisos: 'hub', admin: 'hub' }
+const PARENT = { leilao: 'diversao', bingo: 'diversao', jogos: 'diversao', ranking: 'diversao', premios: 'diversao', avisos: 'hub', admin: 'hub' }
 const tabOf = v => (CEIA.includes(v) ? 'ceia' : PARENT[v] || v)
 
 /* ---------- peças compartilhadas ---------- */
@@ -278,6 +278,7 @@ function Hub() {
     </section>
     <main className="main lift">
       {E.auc.live && <button className="card live w left" onClick={() => go('leilao')}><b>O leilão está ao vivo!</b><span className="block">Toque para dar seu lance</span></button>}
+      {E.awards?.open && <button className="card live w left" onClick={() => go('premios')}><b>Prêmios do Ano 2026</b><span className="block">Votação secreta aberta: toque para votar</span></button>}
 
       <h3 className="sec">Sua parte, {me?.name}</h3>
       <div className="card list-card">
@@ -348,7 +349,7 @@ export default function Root() { return isTV() ? <TVStandalone /> : <App /> }
 function App() {
   const [session, setSession] = useState(() => store.get('nv-session', null))
   const [E, setE] = useState(undefined)
-  const [view, setView] = useState('hub')
+  const [view, setView] = useState(() => (typeof location !== 'undefined' && location.hash === '#premios' ? 'premios' : 'hub'))
   const [ceiaTab, setCeiaTab] = useState('pratos')
   const [modal, setModal] = useState(null)
   const [t, setT] = useState(null)
