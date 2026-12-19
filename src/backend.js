@@ -207,13 +207,14 @@ function cloudflareBackend() {
       return r.body.id
     },
     async deletePhoto(code, id) { await call(`/ev/${code}/photos/${id}`, { method: 'DELETE' }) },
-    async votes(code, all) {
-      const r = await call(`/ev/${code}/votes${all ? '?all=1' : ''}`)
+    async votes(code, all, pid) {
+      const q = new URLSearchParams(); if (all) q.set('all', '1'); if (pid) q.set('pid', pid)
+      const r = await call(`/ev/${code}/votes?${q}`)
       if (r.status !== 200) throw new Error(r.body.error || 'votes')
       return r.body
     },
-    async vote(code, cat, target) {
-      const r = await call(`/ev/${code}/votes`, { method: 'PUT', body: JSON.stringify({ cat, target }) })
+    async vote(code, cat, target, pid) {
+      const r = await call(`/ev/${code}/votes${pid ? '?pid=' + encodeURIComponent(pid) : ''}`, { method: 'PUT', body: JSON.stringify({ cat, target }) })
       if (r.status !== 200) throw new Error(r.body.error || 'vote')
     },
     async adminPin(code, pin, action) {

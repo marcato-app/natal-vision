@@ -525,11 +525,11 @@ function Premios() {
   const aw = E.awards || {}
   const shown = aw.shown || []
   const [v, setV] = useState({ mine: {}, voters: 0, results: {} })
-  const load = () => backend.votes ? backend.votes(E.code).then(setV).catch(() => {}) : null
-  useEffect(() => { load(); const t = setInterval(load, 10000); return () => clearInterval(t) }, [E.code, shown.length, aw.open])
+  const load = () => backend.votes ? backend.votes(E.code, false, meId).then(setV).catch(() => {}) : null
+  useEffect(() => { load(); const t = setInterval(load, 10000); return () => clearInterval(t) }, [E.code, shown.length, aw.open, meId])
   const vote = async (cat, target) => {
     setV(x => ({ ...x, mine: { ...x.mine, [cat]: target } }))
-    try { await backend.vote(E.code, cat, target); toast('Voto registrado', 'Ninguém vai saber em quem você votou') }
+    try { await backend.vote(E.code, cat, target, meId); toast('Voto registrado', 'Ninguém vai saber em quem você votou') }
     catch (e) { toast('Ops', e.message === 'closed' ? 'A votação está encerrada.' : e.message === 'claim' ? 'Escolha seu nome no início do app antes de votar.' : 'Não salvou. Confira a internet.'); load() }
   }
   const done = PREMIOS.filter(([c]) => v.mine[c]).length
@@ -560,7 +560,7 @@ function Premios() {
       {isOwner && <div className="card"><h3>Organização</h3>
         <button className="btn w" onClick={() => act(d => { d.awards = { ...(d.awards || {}), open: !(d.awards || {}).open } })}>{aw.open ? 'Encerrar votação' : 'Abrir votação'}</button>
         {next && <button className="btn w mt" onClick={() => act(d => { const a = d.awards || {}; d.awards = { ...a, shown: [...(a.shown || []), next[0]] } })}>Revelar: {next[1]}</button>}
-        <button className="btn ghost w mt" onClick={() => backend.votes(E.code, true).then(x => openModal(<Parcial data={x} />)).catch(() => toast('Ops', 'Não carregou'))}>Ver parcial (só você)</button>
+        <button className="btn ghost w mt" onClick={() => backend.votes(E.code, true, meId).then(x => openModal(<Parcial data={x} />)).catch(() => toast('Ops', 'Não carregou'))}>Ver parcial (só você)</button>
         {shown.length > 0 && <button className="btn ghost w mt" onClick={() => openModal(<Confirm text="Esconder os resultados?" sub="Os votos continuam salvos." ok="Esconder" onOk={() => act(d => { d.awards = { ...(d.awards || {}), shown: [] } })} />)}>Esconder resultados</button>}
       </div>}
     </Screen>

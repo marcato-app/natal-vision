@@ -167,7 +167,11 @@ export default {
         await DB.prepare('CREATE TABLE IF NOT EXISTS nv_votes (code TEXT, cat TEXT, voter TEXT, target TEXT, updated_at INTEGER, PRIMARY KEY (code, cat, voter))').run()
         const data = JSON.parse(row.data)
         const claims = data.claims || {}
-        const myPid = Object.keys(claims).find(k => claims[k] === uid) || null
+        const people = data.people || []
+        const asked = url.searchParams.get('pid')
+        // quem vota: o nome ligado a este aparelho; senão o nome escolhido no app (navegador do WhatsApp etc.)
+        let myPid = Object.keys(claims).find(k => claims[k] === uid) || null
+        if (!myPid && asked && people.some(p => p.id === asked)) myPid = asked
         const aw = data.awards || {}
         const isOwner = row.owner === uid
         // votar / trocar voto
@@ -175,7 +179,7 @@ export default {
           if (!myPid) return json({ error: 'claim' }, 403)
           if (!aw.open) return json({ error: 'closed' }, 403)
           const { cat, target } = await body(req)
-          if (!cat || !target || !(data.people || []).some(p => p.id === target)) return json({ error: 'bad' }, 400)
+          if (!cat || !target || !people.some(p => p.id === target)) return json({ error: 'bad' }, 400)
           await DB.prepare('INSERT INTO nv_votes (code, cat, voter, target, updated_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(code, cat, voter) DO UPDATE SET target = excluded.target, updated_at = excluded.updated_at')
             .bind(code, String(cat), myPid, String(target), Date.now()).run()
           return json({ ok: true })
