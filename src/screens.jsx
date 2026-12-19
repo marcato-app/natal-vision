@@ -500,7 +500,7 @@ export const PREMIOS = [
   ['dorminhoco', 'Mais dorminhoco(a)', 'Dorme em qualquer lugar, a qualquer hora'],
   ['estressado', 'Mais estressado(a)', 'Fica nervoso por qualquer coisinha'],
   ['fofoqueiro', 'Fofoqueiro(a) oficial', 'Sabe de tudo antes de todo mundo'],
-  ['look', 'Melhor look da noite', 'Quem mais caprichou na roupa do Natal'],
+  ['look', 'Melhor look da noite', 'Quem mais caprichou na roupa do Natal', '2026-12-24T00:00:00-03:00'],
   ['desastrado', 'Mais desastrado(a)', 'Quem mais derruba, quebra ou tropeça'],
   ['conquista', 'Conquista do ano', 'A maior vitória de 2026']
 ]
@@ -530,7 +530,7 @@ function Premios() {
   const vote = async (cat, target) => {
     setV(x => ({ ...x, mine: { ...x.mine, [cat]: target } }))
     try { await backend.vote(E.code, cat, target, meId); toast('Voto registrado', 'Ninguém vai saber em quem você votou') }
-    catch (e) { toast('Ops', e.message === 'closed' ? 'A votação está encerrada.' : e.message === 'claim' ? 'Escolha seu nome no início do app antes de votar.' : 'Não salvou. Confira a internet.'); load() }
+    catch (e) { toast('Ops', e.message === 'locked' ? 'Essa categoria só abre no dia 24/12.' : e.message === 'closed' ? 'A votação está encerrada.' : e.message === 'claim' ? 'Escolha seu nome no início do app antes de votar.' : 'Não salvou. Confira a internet.'); load() }
   }
   const done = PREMIOS.filter(([c]) => v.mine[c]).length
   const next = PREMIOS.find(([c]) => !shown.includes(c))
@@ -541,8 +541,9 @@ function Premios() {
       <p className="proto">Ninguém vê em quem você votou, nem quem organiza. Dá pra trocar o voto até a revelação. {v.voters > 0 && `${v.voters} ${v.voters === 1 ? 'pessoa já votou' : 'pessoas já votaram'}.`}</p>
       {!meId && <div className="card"><b>Escolha seu nome primeiro</b><p className="mute sm">Volte ao início e toque em "Quem é você?" para poder votar.</p></div>}
       {!aw.open && !shown.length && <div className="card"><b>A votação ainda não abriu</b></div>}
-      {PREMIOS.map(([c, t, d], i) => {
+      {PREMIOS.map(([c, t, d, opens], i) => {
         const rev = shown.includes(c)
+        const locked = opens && Date.now() < Date.parse(opens)
         const r = Object.entries(v.results?.[c] || {}).sort((a, b) => b[1] - a[1])
         const top = r[0]?.[1] || 0, winners = r.filter(x => x[1] === top && top > 0)
         return <div key={c} className="card">
@@ -553,7 +554,7 @@ function Premios() {
               <div style={{ fontSize: 22, fontWeight: 700 }}>{winners.length ? winners.map(w => nameOf(E, w[0])).join(' e ') : 'Sem votos'}</div>
               {top > 0 && <div className="mute sm">{top} {top === 1 ? 'voto' : 'votos'}</div>}</div>
             {r.slice(winners.length, winners.length + 2).map(([pid, n]) => <div key={pid} className="mute sm center">{nameOf(E, pid)} · {n}</div>)}
-          </div> : meId && aw.open && <button className={'btn w mt' + (v.mine[c] ? ' ghost' : '')} onClick={() => openModal(<VotePick cat={c} title={t} current={v.mine[c]} onPick={vote} />)}>
+          </div> : locked ? <div className="mute sm center mt">🔒 Votação abre no dia 24/12, na noite de Natal</div> : meId && aw.open && <button className={'btn w mt' + (v.mine[c] ? ' ghost' : '')} onClick={() => openModal(<VotePick cat={c} title={t} current={v.mine[c]} onPick={vote} />)}>
             {v.mine[c] ? `Seu voto: ${nameOf(E, v.mine[c])} · trocar` : 'Votar'}</button>}
         </div>
       })}
