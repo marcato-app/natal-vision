@@ -502,7 +502,12 @@ export const PREMIOS = [
   ['fofoqueiro', 'Fofoqueiro(a) oficial', 'Sabe de tudo antes de todo mundo'],
   ['look', 'Melhor look da noite', 'Quem mais caprichou na roupa do Natal', '2026-12-24T00:00:00-03:00'],
   ['desastrado', 'Mais desastrado(a)', 'Quem mais derruba, quebra ou tropeça'],
-  ['conquista', 'Conquista do ano', 'A maior vitória de 2026']
+  ['conquista', 'Conquista do ano', 'A maior vitória de 2026'],
+  ['repeteco', 'Rei ou rainha do repeteco', 'Quem mais repetiu o prato na ceia', '2026-12-24T00:00:00-03:00'],
+  ['risada', 'Risada mais escandalosa', 'A gargalhada que todo mundo ouviu', '2026-12-24T00:00:00-03:00'],
+  ['emocionado', 'Mais emocionado(a)', 'Quem chorou ou quase chorou na noite', '2026-12-24T00:00:00-03:00'],
+  ['selfie', 'Rei ou rainha da selfie', 'Quem mais tirou foto na noite', '2026-12-24T00:00:00-03:00'],
+  ['competitivo', 'Mais competitivo(a)', 'Levou as brincadeiras a sério demais', '2026-12-24T00:00:00-03:00']
 ]
 function VotePick({ cat, title, current, onPick }) {
   const { E, closeModal } = useApp()

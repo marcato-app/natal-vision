@@ -181,7 +181,7 @@ export default {
           const { cat, target } = await body(req)
           if (!cat || !target || !people.some(p => p.id === target)) return json({ error: 'bad' }, 400)
           // "Melhor look da noite" só abre no dia 24/12 (horário de Brasília)
-          if (cat === 'look' && Date.now() < Date.parse('2026-12-24T00:00:00-03:00')) return json({ error: 'locked' }, 403)
+          if (['look','repeteco','risada','emocionado','selfie','competitivo'].includes(cat) && Date.now() < Date.parse('2026-12-24T00:00:00-03:00')) return json({ error: 'locked' }, 403)
           await DB.prepare('INSERT INTO nv_votes (code, cat, voter, target, updated_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(code, cat, voter) DO UPDATE SET target = excluded.target, updated_at = excluded.updated_at')
             .bind(code, String(cat), myPid, String(target), Date.now()).run()
           return json({ ok: true })
