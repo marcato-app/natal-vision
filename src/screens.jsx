@@ -672,8 +672,7 @@ function Fotos() {
     await act(d => { d.photosRev = (d.photosRev || 0) + 1 })
   }
   const cur = items[open]
-  const allTv = [...list.map(p => ({ key: p.id, src: backend.photoUrl(p.id), caption: p.by_pid ? 'Foto de ' + nameOf(E, p.by_pid) : '' })).reverse(),
-    ...(E.home ? ALBUM_2025.map(a => ({ key: a.f, src: foto(a.f), caption: 'Natal 2025 · ' + a.c })) : [])]
+  const allTv = [...list.map(p => ({ key: p.id, src: backend.photoUrl(p.id), caption: p.by_pid ? 'Foto de ' + nameOf(E, p.by_pid) : '' })).reverse()]
   return <Screen title="Mural de fotos">
     <div className="row mb">
       <button className="btn ghost grow" onClick={() => setTv(true)}><Icon n="play" />Modo TV</button>

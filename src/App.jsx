@@ -338,8 +338,7 @@ function TVStandalone() {
   }, [E?.photosRev, E?.code])
   if (E === undefined) return <div className="app center-screen"><div className="spinner" /></div>
   if (!E) return <div className="app center-screen"><p className="mute">Abra o site no celular primeiro e entre no evento.</p></div>
-  const items = [...list.map(p => ({ key: p.id, src: backend.photoUrl(p.id), caption: p.by_pid ? 'Foto de ' + nameOf(E, p.by_pid) : '' })).reverse(),
-    ...(E.home ? ALBUM_2025.map(a => ({ key: a.f, src: foto(a.f), caption: 'Natal 2025 · ' + a.c })) : [])]
+  const items = [...list.map(p => ({ key: p.id, src: backend.photoUrl(p.id), caption: p.by_pid ? 'Foto de ' + nameOf(E, p.by_pid) : '' })).reverse()]
   return <ModoTV items={items} title={E.name} date={E.date} sched={E.sched} playlist={E.playlist} onClose={() => { location.hash = ''; location.reload() }} />
 }
 const isTV = () => typeof location !== 'undefined' && (location.hash === '#tv' || location.pathname.replace(/\/$/, '').endsWith('/tv'))
