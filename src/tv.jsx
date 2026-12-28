@@ -3,11 +3,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import qrcode from 'qrcode-generator'
 import { Icon } from './icons'
+import { RV } from './casa'
 
 const SITE = typeof location !== 'undefined' ? location.origin : ''
-const FOTO_MS = 8000          // tempo de cada foto
-const TROCA_MS = 1400         // duração da transição
-const LAREIRA_A_CADA = 10     // a lareira entra a cada 10 fotos
+const FOTO_MS = 5000          // tempo de cada foto
+const TROCA_MS = 900          // duração da transição
+const LAREIRA_A_CADA = RV ? 1e9 : 10 // a lareira entra a cada 10 fotos (no Réveillon, não)
 const LAREIRA_MS = 40000      // e fica 40 segundos
 
 /* ---------- Lareira (chamas desenhadas, sem pixel) ---------- */
@@ -48,6 +49,25 @@ function Neve() {
   return <div className="neve" aria-hidden="true">{flakes.map((f, i) => <i key={i} style={{ left: f.left + '%', width: f.size, height: f.size, animationDuration: f.dur + 's', animationDelay: f.delay + 's', opacity: f.op }} />)}</div>
 }
 
+/* ---------- Réveillon: brilhos caindo e fogos ---------- */
+function Brilhos() {
+  const bits = useMemo(() => Array.from({ length: 46 }, () => ({
+    left: Math.random() * 100, w: 3 + Math.random() * 6, dur: 9 + Math.random() * 9, delay: -Math.random() * 18, op: 0.35 + Math.random() * 0.55, sq: Math.random() < 0.45
+  })), [])
+  return <div className="neve brilho" aria-hidden="true">{bits.map((f, i) => <i key={i} style={{ left: f.left + '%', width: f.w, height: f.sq ? f.w * 1.8 : f.w, borderRadius: f.sq ? 1 : '50%', animationDuration: f.dur + 's', animationDelay: f.delay + 's', opacity: f.op }} />)}</div>
+}
+function Fogos({ title }) {
+  const bursts = useMemo(() => Array.from({ length: 7 }, (_, i) => ({ x: 12 + (i * 37) % 76, y: 14 + (i * 23) % 46, s: 0.7 + (i % 3) * 0.3, d: (i * 0.53) % 3.2, c: ['#e6c983', '#ffffff', '#c9a24a', '#f4e3b5'][i % 4] })), [])
+  return (
+    <div className="fogos" aria-label="Fogos de artifício">
+      {bursts.map((b, i) => <div key={i} className="burst" style={{ left: b.x + '%', top: b.y + '%', '--s': b.s, animationDelay: b.d + 's', color: b.c }}>
+        {Array.from({ length: 16 }, (_, k) => <span key={k} style={{ transform: `rotate(${k * 22.5}deg)` }} />)}
+      </div>)}
+      <div className="fogos-t"><small>Feliz</small><b>{new Date().getMonth() === 0 ? new Date().getFullYear() : new Date().getFullYear() + 1}</b><em>{title}</em></div>
+    </div>
+  )
+}
+
 function QR({ text }) {
   const svg = useMemo(() => { const q = qrcode(0, 'M'); q.addData(text); q.make(); return q.createSvgTag({ cellSize: 4, margin: 0, scalable: true }) }, [text])
   return <div className="tv-qr" dangerouslySetInnerHTML={{ __html: svg }} />
@@ -58,11 +78,13 @@ const mins = t => { const [h, m] = (t || '0:0').split(':').map(Number); return (
 function Noite({ date, sched }) {
   const [now, setNow] = useState(new Date())
   useEffect(() => { const t = setInterval(() => setNow(new Date()), 1000); return () => clearInterval(t) }, [])
-  const natal = new Date(new Date(date).getFullYear(), 11, 25, 0, 0, 0)
-  const diff = natal - now
+  const y = new Date(date).getFullYear()
+  const alvo = RV ? new Date(y + 1, 0, 1, 0, 0, 0) : new Date(y, 11, 25, 0, 0, 0)
+  const diff = alvo - now
+  const fim = RV ? ` para ${y + 1}` : ' para a meia-noite'
   const msg = diff > 0 && diff <= 6 * 36e5
-    ? (diff >= 36e5 ? `Faltam ${Math.floor(diff / 36e5)}h ${String(Math.floor(diff / 6e4) % 60).padStart(2, '0')}min para a meia-noite` : `Faltam ${Math.ceil(diff / 6e4)} min para a meia-noite!`)
-    : 'Feliz Natal!'
+    ? (diff >= 36e5 ? `Faltam ${Math.floor(diff / 36e5)}h ${String(Math.floor(diff / 6e4) % 60).padStart(2, '0')}min${fim}` : diff >= 6e4 ? `Faltam ${Math.ceil(diff / 6e4)} min${fim}!` : `${Math.ceil(diff / 1e3)}…`)
+    : diff > 0 ? (RV ? `Réveillon ${y + 1}` : 'Feliz Natal!') : (RV ? `Feliz ${y + 1}!` : 'Feliz Natal!')
   // O que está acontecendo agora e o que vem depois (pela hora do relógio)
   const list = [...(sched || [])].sort((a, b) => mins(a.t) - mins(b.t))
   const hNow = now.getHours(), nowMin = (hNow < 6 ? hNow + 24 : hNow) * 60 + now.getMinutes()
@@ -120,34 +142,70 @@ export default function ModoTV({ items, onClose, title, date, playlist, sched })
     return () => { alive = false; clearTimeout(t) }
   }, [cur, paused, fogo, soFogo, n, count])
 
+  // Navegação manual (botões e controle remoto da TV)
+  const [flash, setFlash] = useState(null)
+  const flashT = useRef(null)
+  const show = k => { setFlash(k); clearTimeout(flashT.current); flashT.current = setTimeout(() => setFlash(null), 1100) }
+  const step = d => {
+    if (n < 2) return
+    setFogo(false); setSoFogo(false)
+    const next = (cur + d + n) % n
+    preload(items[next].src)
+    setPrev(cur); setCur(next)
+    setTimeout(() => setPrev(null), TROCA_MS + 100)
+    show(d > 0 ? 'next' : 'prev')
+  }
+  const toggle = () => setPaused(p => { show(p ? 'play' : 'pause'); return !p })
+  const stepRef = useRef(step); stepRef.current = step
+  const toggleRef = useRef(toggle); toggleRef.current = toggle
+  useEffect(() => {
+    const onKey = e => {
+      const k = e.key
+      if (['ArrowRight', 'ArrowDown', 'PageDown', 'MediaTrackNext', 'MediaFastForward', 'ChannelDown'].includes(k)) { e.preventDefault(); stepRef.current(1) }
+      else if (['ArrowLeft', 'ArrowUp', 'PageUp', 'MediaTrackPrevious', 'MediaRewind', 'ChannelUp'].includes(k)) { e.preventDefault(); stepRef.current(-1) }
+      else if (['Enter', ' ', 'MediaPlayPause', 'MediaPlay', 'MediaPause', 'k', 'p'].includes(k) || e.keyCode === 13 || e.keyCode === 415 || e.keyCode === 19) { e.preventDefault(); toggleRef.current() }
+      else return
+      if (!document.fullscreenElement) full()
+      poke()
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [])
+
   const it = n ? items[cur % n] : null
   const pv = prev != null && n ? items[prev % n] : null
   const showFire = soFogo || fogo || !n
-  const [first, ...rest] = (title || 'Natal em Família').split(' ')
+  const FX = RV ? Brilhos : Neve
+  const Show = RV ? Fogos : Lareira
+  const [first, ...rest] = (title || (RV ? 'Réveillon em Família' : 'Natal em Família')).split(' ')
   return (
     <div className={'tv2' + (ui ? '' : ' hide-ui')} ref={ref} onMouseMove={poke} onClick={poke}>
       <div className="tv-stage">
-        {showFire ? <Lareira title={title} /> : <>
+        {showFire ? <Show title={title} /> : <>
           {pv && <figure key={'p' + pv.key + prev} className={'tv-frame out ' + (prev % 2 ? 'r' : 'l')}><img src={pv.src} alt="" /></figure>}
           {it && <figure key={'c' + it.key + cur} className={'tv-frame in ' + (cur % 2 ? 'r' : 'l')}><img src={it.src} alt={it.caption || 'Foto da família'} /></figure>}
         </>}
-        <Neve />
+        <FX />
+        {paused && !showFire && <div className="tv-paused">❚❚ Pausado</div>}
+        {flash && <div className="tv-flash" key={flash + cur}>{{ next: '▶▶', prev: '◀◀', pause: '❚❚', play: '▶' }[flash]}</div>}
       </div>
       <aside className="tv-side">
-        <p className="tv-kicker">Noite de Natal · {new Date(date).getFullYear()}</p>
+        <p className="tv-kicker">{RV ? `Réveillon · ${new Date(date).getFullYear() + 1}` : `Noite de Natal · ${new Date(date).getFullYear()}`}</p>
         <h2 className="tv-title">{rest.length ? <>{first} {rest.slice(0, -1).join(' ')}<br /><em>{rest.at(-1)}</em></> : <em>{first}</em>}</h2>
         <Noite date={date} sched={sched} />
         <div className="tv-cap2">
           {showFire ? <b>Aproveite a noite com quem você ama</b>
-            : <><b>{it?.caption || 'Nosso Natal'}</b>{n > 1 && <span>{(cur % n) + 1} de {n}</span>}</>}
+            : <><b>{it?.caption || (RV ? 'Nossa virada' : 'Nosso Natal')}</b>{n > 1 && <span>{(cur % n) + 1} de {n}</span>}</>}
         </div>
         <div className="tv-send"><QR text={SITE} /><div><b>Mande sua foto</b><span>Aponte a câmera do celular</span></div></div>
       </aside>
       <div className="tv-ctrl" onClick={e => e.stopPropagation()}>
         <button onClick={full}>Tela cheia</button>
-        <button onClick={() => setPaused(p => !p)}>{paused ? 'Continuar' : 'Pausar'}</button>
-        <button className={soFogo ? 'on' : ''} onClick={() => { setSoFogo(s => !s); setFogo(false) }}>{soFogo ? 'Voltar às fotos' : 'Só lareira'}</button>
-        <a href={playlist || 'https://open.spotify.com/search/natal'} target="_blank" rel="noreferrer">Playlist</a>
+        <button onClick={() => step(-1)} aria-label="Foto anterior">◀ Voltar</button>
+        <button onClick={toggle}>{paused ? '▶ Continuar' : '❚❚ Pausar'}</button>
+        <button onClick={() => step(1)} aria-label="Próxima foto">Pular ▶</button>
+        <button className={soFogo ? 'on' : ''} onClick={() => { setSoFogo(s => !s); setFogo(false) }}>{soFogo ? 'Voltar às fotos' : RV ? 'Só fogos' : 'Só lareira'}</button>
+        <a href={playlist || (RV ? 'https://open.spotify.com/search/reveillon' : 'https://open.spotify.com/search/natal')} target="_blank" rel="noreferrer">Playlist</a>
         <button onClick={onClose} aria-label="Sair do modo TV"><Icon n="back" />Sair</button>
       </div>
     </div>

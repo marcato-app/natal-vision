@@ -5,7 +5,7 @@ import { NATIVE, ADSENSE, loadAdsense, showBanner, showInterstitial, scheduleCou
 import { Icon } from './icons'
 import * as Screens from './screens'
 import ModoTV from './tv'
-import { HOME, HOME_CODE, homeEvent, ALBUM_2025, foto } from './casa'
+import { HOME, HOME_CODE, homeEvent, ALBUM_2025, foto, RV, FESTA } from './casa'
 
 export const Ctx = createContext(null)
 export const useApp = () => useContext(Ctx)
@@ -20,7 +20,7 @@ export const DEFAULT_NOTIF = { countdown: true, secret: true, dishes: true, pay:
 /* ---------- navegação ---------- */
 export const TABS = [
   ['hub', 'Início', 'home'], ['ceia', 'Ceia', 'dish'], ['amigo', 'Amigo', 'gift'], ['diversao', 'Diversão', 'game'], ['fotos', 'Fotos', 'photo']
-]
+].filter(t => !(RV && t[0] === 'amigo'))
 const CEIA = ['presenca', 'pratos', 'programa', 'vaquinha']
 const PARENT = { leilao: 'diversao', bingo: 'diversao', jogos: 'diversao', ranking: 'diversao', premios: 'diversao', avisos: 'hub', admin: 'hub' }
 const tabOf = v => (CEIA.includes(v) ? 'ceia' : PARENT[v] || v)
@@ -199,10 +199,10 @@ function HomePicker({ onEnter }) {
   }
   return (
     <div className="app">
-      <section className="hero" style={{ backgroundImage: `url(${foto('hero')})` }}>
+      <section className="hero" style={RV ? undefined : { backgroundImage: `url(${foto('hero')})` }}>
         <div className="hero-shade" />
         <div className="hero-in bottom">
-          <span className="pill-glass">Natal 2026</span>
+          <span className="pill-glass">{RV ? 'Réveillon 2027' : 'Natal 2026'}</span>
           <h2 className="display">{(E?.name || 'Natal em Família').replace(/ Família$/, '')} <em>Família</em></h2>
           {E && <p>{dateLabel(E.date)} · {E.place}</p>}
         </div>
@@ -262,8 +262,8 @@ function Hub() {
   const yes = E.people.filter(p => p.rsvp === 'sim').reduce((s, p) => s + 1 + (+p.guests || 0), 0)
   const [first, ...rest] = (E.name || 'Natal em Família').split(' ')
   return <>
-    <section className="hero tall" style={E.home ? { backgroundImage: `url(${foto('hero')})` } : undefined}>
-      {E.home ? <div className="hero-shade" /> : null}
+    <section className="hero tall" style={E.home && !RV ? { backgroundImage: `url(${foto('hero')})` } : undefined}>
+      {E.home && !RV ? <div className="hero-shade" /> : null}
       <div className="hero-top">
         <span className="pill-glass">{E.place}</span>
         <HeroMe />
@@ -284,12 +284,12 @@ function Hub() {
       <div className="card list-card">
         <Row icon="users" color="#2f7d5b" title="Presença" onClick={() => go('presenca')}
           text={me?.rsvp === 'sim' ? `Confirmado${+me.guests ? ` com ${me.guests} acompanhante(s)` : ''}` : me?.rsvp === 'nao' ? 'Você disse que não vai' : 'Confirme se você vai'} done={me?.rsvp === 'sim'} />
-        <Row icon="dish" color="#0f3d2e" title="Cardápio da ceia" onClick={() => go('pratos')}
+        <Row icon="dish" color="#0f3d2e" title={RV ? 'Cardápio da virada' : 'Cardápio da ceia'} onClick={() => go('pratos')}
           text={myVotes ? `Você votou em ${myVotes} ${myVotes === 1 ? 'opção' : 'opções'}` : 'Vote nos pratos que você quer'} done={myVotes > 0} />
         {E.pay.value > 0 && <Row icon="money" color="#1d6fa5" title="Vaquinha" onClick={() => go('vaquinha')}
           text={owes ? `Falta seu Pix de ${fmt(E.pay.value)}` : 'Pago, valeu!'} done={!owes} />}
-        <Row icon="gift" color="#b3122e" title="Amigo secreto" onClick={() => go('amigo')}
-          text={E.secret.drawn ? (E.secret.seen[meId] ? 'Você já viu quem tirou' : 'Sorteio feito! Toque para ver') : `O sorteio será feito por ${adminName(E)} na hora certa`} done={!!E.secret.seen[meId]} />
+        {!RV && <Row icon="gift" color="#b3122e" title="Amigo secreto" onClick={() => go('amigo')}
+          text={E.secret.drawn ? (E.secret.seen[meId] ? 'Você já viu quem tirou' : 'Sorteio feito! Toque para ver') : `O sorteio será feito por ${adminName(E)} na hora certa`} done={!!E.secret.seen[meId]} />}
       </div>
 
       <div className="sec-row"><h3 className="sec">A noite</h3><button className="link" onClick={() => go('programa')}>Ver tudo</button></div>
@@ -297,7 +297,7 @@ function Hub() {
         {sched.map(x => <div key={x.id} className="tl"><span className="time">{x.t}</span><span className="dot" /><span>{x.title}</span></div>)}
       </div>
 
-      {E.home && <>
+      {E.home && !RV && <>
         <div className="sec-row"><h3 className="sec">Natal 2025</h3><button className="link" onClick={() => go('fotos')}>Abrir mural</button></div>
         <div className="strip">
           {ALBUM_2025.map(a => <button key={a.f} className="strip-ph" onClick={() => go('fotos')} aria-label={a.c}><img src={foto(a.f, true)} alt={a.c} loading="lazy" /></button>)}
@@ -444,7 +444,7 @@ function App() {
           <li key={p.id}><button className="li-btn" onClick={() => { const s = { ...session, meId: p.id }; setSession(s); store.set('nv-session', s); closeModal() }}>
             <Avatar id={p.id} /><span className="grow left">{p.name}</span>{p.id === meId && <span className="pill ok">Agora</span>}</button></li>
         ))}</ul>
-      </> : <p className="mute">{isOwner ? 'Você é o administrador deste Natal.' : HOME ? `Quem organiza: ${adminName(E)}.` : `Código do evento: ${E.code}`}</p>}
+      </> : <p className="mute">{isOwner ? `Você é o administrador deste ${FESTA}.` : HOME ? `Quem organiza: ${adminName(E)}.` : `Código do evento: ${E.code}`}</p>}
       {!isOwner && HOME && <button className="btn ghost w mt" onClick={() => { closeModal(); go('admin') }}>Sou o administrador</button>}
       <button className="btn ghost w mt" onClick={leave}>{HOME ? 'Trocar de pessoa' : 'Sair do evento'}</button>
     </>

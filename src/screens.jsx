@@ -7,7 +7,7 @@ import {
 } from './lib'
 import { NATIVE, ADSENSE, showRewarded, askPermission, notifyNow } from './native'
 import { Icon } from './icons'
-import { HOME, ALBUM_2025, foto } from './casa'
+import { HOME, ALBUM_2025, foto, RV } from './casa'
 import { zipSync } from 'fflate'
 import ModoTV from './tv'
 
@@ -353,7 +353,7 @@ function Bingo() {
     if (hasBingo(bingoCard(d.code, meId, d.bingo.round), d.bingo.drawn)) { d.bingo.winner = meId; addPoints(d, meId, 3) }
   })
   return (
-    <Screen title="Bingo de Natal">
+    <Screen title={RV ? 'Bingo da virada' : 'Bingo de Natal'}>
       <div className="lot center">
         {B.winner ? <><div className="o85">Rodada {B.round}</div><div className="big">BINGO de {nameOf(E, B.winner)}!</div><div className="o85">+3 pontos no Ranking</div></>
           : last ? <><div className="o85">Última bola · {B.drawn.length} de 75</div><div className="ball">{bingoLetter(last)}<b>{last}</b></div></>
@@ -595,13 +595,13 @@ function Diversao() {
     ['leilao', 'Leilão', E.auc.live ? 'Ao vivo agora!' : `${fmt(E.auc.start)} de mentirinha pra cada um`, 'hammer', 'var(--red)', !!E.auc.live],
     ['bingo', 'Bingo', E.bingo.drawn.length ? `${E.bingo.drawn.length} bolas sorteadas` : 'Cartela pronta no seu celular', 'grid', '#c4632c'],
     ['jogos', 'Brincadeiras', 'Roleta do desafio, mímica e quiz', 'game', '#6b3fa0'],
-    ['playlist', 'Playlist de Natal', E.playlist ? 'Toque para abrir e tocar' : 'Músicas para a noite toda', 'play', '#2f7d5b'],
+    ['playlist', RV ? 'Playlist da virada' : 'Playlist de Natal', E.playlist ? 'Toque para abrir e tocar' : 'Músicas para a noite toda', 'play', '#2f7d5b'],
     ['premios', 'Prêmios do Ano', (E.awards || {}).shown?.length ? 'Resultados saindo!' : 'Votação secreta: vote agora', 'trophy', '#8a1426'],
     ['ranking', 'Ranking', lead ? `${nameOf(E, lead[0])} lidera com ${lead[1]} pts` : 'Ninguém pontuou ainda', 'trophy', 'var(--gold)']
   ]
-  return <Screen title="Diversão" sub="Para a noite de Natal">
+  return <Screen title="Diversão" sub={RV ? 'Para a noite da virada' : 'Para a noite de Natal'}>
     <div className="fun">{C.map(([v, t, d, ic, col, live]) => (
-      <button key={v} className={'fun-card' + (live ? ' live' : '')} onClick={() => v === 'playlist' ? window.open(E.playlist || 'https://open.spotify.com/search/natal', '_blank') : go(v)}>
+      <button key={v} className={'fun-card' + (live ? ' live' : '')} onClick={() => v === 'playlist' ? window.open(E.playlist || (RV ? 'https://open.spotify.com/search/reveillon' : 'https://open.spotify.com/search/natal'), '_blank') : go(v)}>
         <span className="ic lg" style={{ background: col }}><Icon n={ic} /></span>
         <b>{t}</b><span className="sm">{d}</span>
       </button>))}
@@ -644,7 +644,7 @@ async function exportZip(E, list) {
 
 function Fotos() {
   const { E, meId, uid, isOwner, act, toast } = useApp()
-  const [tab, setTab] = useState(E.home ? '2025' : '2026')
+  const [tab, setTab] = useState(E.home && !RV ? '2025' : '2026')
   const [list, setList] = useState([])
   const [busy, setBusy] = useState(0)
   const [open, setOpen] = useState(-1)
@@ -683,13 +683,13 @@ function Fotos() {
       }}>{exporting ? 'Preparando…' : 'Baixar todas'}</button>}
     </div>
     {tv && <ModoTV items={allTv} title={E.name} date={E.date} sched={E.sched} playlist={E.playlist} onClose={() => setTv(false)} />}
-    {E.home && <div className="seg2"><button className={tab === '2025' ? 'on' : ''} onClick={() => setTab('2025')}>Natal 2025</button><button className={tab === '2026' ? 'on' : ''} onClick={() => setTab('2026')}>Natal 2026</button></div>}
+    {E.home && !RV && <div className="seg2"><button className={tab === '2025' ? 'on' : ''} onClick={() => setTab('2025')}>Natal 2025</button><button className={tab === '2026' ? 'on' : ''} onClick={() => setTab('2026')}>Natal 2026</button></div>}
     {tab === '2026' && <div className="card upload">
       <div className="grow"><b>Mande as fotos da noite</b><span className="block sm mute">Elas aparecem para toda a família</span></div>
       <input ref={fileRef} type="file" accept="image/*" multiple hidden onChange={upload} />
       <button className="btn" disabled={busy > 0} onClick={() => fileRef.current?.click()}><Icon n="camera" />{busy > 0 ? `Enviando ${busy}…` : 'Enviar'}</button>
     </div>}
-    {items.length === 0 ? <div className="empty"><Icon n="photo" /><p>Ainda não tem fotos deste Natal.<br />Seja o primeiro a mandar!</p></div>
+    {items.length === 0 ? <div className="empty"><Icon n="photo" /><p>{RV ? 'Ainda não tem fotos da virada.' : 'Ainda não tem fotos deste Natal.'}<br />Seja o primeiro a mandar!</p></div>
       : <div className="masonry">{items.map((it, i) => (
         <button key={it.key} className="ph" onClick={() => setOpen(i)} aria-label={it.caption || 'Foto'}>
           <img src={it.thumb} alt={it.caption || ''} loading="lazy" />
@@ -758,7 +758,7 @@ function Admin() {
       <button className="btn w mt" onClick={() => { act(d => { d.name = f.name.trim() || d.name; d.date = f.date || d.date; d.place = f.place.trim() || d.place }); toast('Salvo', 'Todo mundo já vê a mudança') }}>Salvar</button>
     </div>
     <div className="card">
-      <h3 className="card-t">Playlist de Natal</h3>
+      <h3 className="card-t">{RV ? 'Playlist da virada' : 'Playlist de Natal'}</h3>
       <p className="mute m0">Cole o link da playlist (Spotify, YouTube ou Deezer). Ela aparece no Modo TV e em Diversão.</p>
       <div className="row mt"><input value={pl} onChange={e => setPl(e.target.value)} placeholder="https://open.spotify.com/playlist/…" aria-label="Link da playlist" />
         <button className="btn" onClick={() => { const v = pl.trim(); if (v && !/^https:\/\//.test(v)) return toast('Link inválido', 'Cole o link completo, começando com https://'); act(d => { d.playlist = v }); toast('Playlist salva', 'Já aparece no Modo TV') }}>Salvar</button></div>
