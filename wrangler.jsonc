@@ -7,7 +7,8 @@
   "routes": [
     { "pattern": "natalgabriel.marcatoapp.com.br", "custom_domain": true },
     { "pattern": "natalgabriel.marcatoapp.com.br/*", "zone_name": "marcatoapp.com.br" },
-    { "pattern": "anonovogabriel.marcatoapp.com.br", "custom_domain": true }
+    { "pattern": "anonovogabriel.marcatoapp.com.br", "custom_domain": true },
+    { "pattern": "anonovogabriel.marcatoapp.com.br/*", "zone_name": "marcatoapp.com.br" }
   ],
   "assets": {
     "directory": "./dist",
